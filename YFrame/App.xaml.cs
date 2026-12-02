@@ -11,6 +11,7 @@ using System.Threading;
 using System.Windows;
 using YF_Manager;
 using YFrame.Service;
+using YFrame.Service.Abstractions;
 using YFrame.Service.Security;
 using YFrame.Service.Telemetry;
 using YFrame.View;
@@ -382,6 +383,11 @@ namespace YFrame
             // ToolboxService：工具箱工具注册表（普通单例，无 AOP 需求）
             services.AddSingleton<ToolboxService>();
 
+            // UI 服务：隔离 Application.Current、Window 和 MessageBox，便于 ViewModel 测试
+            services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
+            services.AddSingleton<IWindowService, WpfWindowService>();
+            services.AddSingleton<IDialogService, WpfDialogService>();
+
             // ===== MainWindowViewModel：AOP 代理 + 全部依赖注入 =====
             services.AddSingleton(sp =>
             {
@@ -413,7 +419,9 @@ namespace YFrame
                     trayIconService,
                     messenger,
                     fileHelper,
-                    sp.GetRequiredService<ToolboxService>()
+                    sp.GetRequiredService<ToolboxService>(),
+                    sp.GetRequiredService<IUiDispatcher>(),
+                    sp.GetRequiredService<IWindowService>()
                 );
 
                 return proxy;

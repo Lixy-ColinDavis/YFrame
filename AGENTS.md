@@ -55,7 +55,7 @@ YFrame.sln
 |---|---|---|---|
 | `YFrame` | `YFrame/YFrame.csproj` | WPF App | Shell、主 ViewModel、插件运行时、工具箱、更新检查 |
 | `YF_Manager` | `YF_Manager/YF_Manager.csproj` | Class Library | 插件契约、AOP、配置、Mediator、日志、通用工具 |
-| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 131 个测试 |
+| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 135 个测试 |
 | `YFrame.Installer` | `YFrame.Installer/YFrame.Installer.csproj` | WPF App | 向导式安装器，自包含单文件 |
 | `YFrame.Pack` | `YFrame.Pack/YFrame.Pack.csproj` | WPF App | ZIP 差异、增量包、版本清单 |
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
@@ -243,6 +243,11 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `PluginService` | 插件显示、命令转发、热键路由、脚本命令、回调 |
 | `UserControlsService` | 反射扫描/加载/实例化插件、懒加载、卸载 |
 | `PluginManagerService` | 连接插件服务器、拉取列表、下载/解压 |
+| `IUiDispatcher` / `IWindowService` / `IDialogService` | 隔离 UI 线程、窗口和对话框，便于 ViewModel 测试 |
+| `ShellLayoutViewModel` | 抽屉、面板、全屏、缩放、热键状态 |
+| `PluginListViewModel` | 插件列表、选择和重载 |
+| `StatusBarViewModel` | CPU、内存、日志文本 |
+| `ToolboxHostViewModel` | 工具列表、打开和关闭 |
 | `HotkeyService` | Win32 `RegisterHotKey`、WndProc、Ctrl+Y |
 | `TrayIconService` | Shell_NotifyIcon、托盘菜单 |
 | `ToolboxService` | 工具注册表、视图工厂、视图缓存 |
@@ -584,6 +589,9 @@ YFrame/
 │   ├── Service/Telemetry/        # OpenTelemetry / APM
 │   ├── Service/CloudBase/        # CloudBase 硬件入库
 │   ├── Service/Security/         # DPAPI / 引导迁移
+│   ├── Service/Abstractions/     # UI 服务接口
+│   ├── ViewModel/                # ShellLayout / PluginList / StatusBar / ToolboxHost
+│   ├── View/UC/Workflow/         # GraphRenderer / InteractionController
 │   ├── View/UC/Toolbox/*.xaml
 │   ├── Controls/Sparkline.cs
 │   ├── Controls/VerticalText.cs
@@ -664,7 +672,7 @@ dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
 
 ```text
 0 errors
-131 tests passed
+135 tests passed
 ```
 
 如果 WPF 进程占用输出文件：

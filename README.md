@@ -8,7 +8,7 @@ YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架
   <img alt=".NET" src="https://img.shields.io/badge/.NET-8.0-512BD4">
   <img alt="WPF" src="https://img.shields.io/badge/UI-WPF-0C54C2">
   <img alt="Plugins" src="https://img.shields.io/badge/plugins-10-4F46E5">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-131-059669">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-135-059669">
   <img alt="Themes" src="https://img.shields.io/badge/themes-4-7C3AED">
 </p>
 
@@ -50,7 +50,7 @@ YFrame 工具集，个人项目展示
 | 插件 | 10 个 |
 | 主题 | 4 套 |
 | 语言 | 中文 / English |
-| 单元测试 | 131 个 |
+| 单元测试 | 135 个 |
 | 当前版本 | 2.1.6 |
 
 ```text
@@ -178,7 +178,8 @@ YFrame 工具集，个人项目展示
 │ XAML + MVVM + DynamicResource + 自绘控件                     │
 ├─────────────────────────────────────────────────────────────┤
 │ Application Services                                        │
-│ MainWindowViewModel（薄门面）                                │
+│ MainWindowViewModel（Shell 协调器）                          │
+│ ShellLayout / PluginList / StatusBar / ToolboxHost          │
 │ LogService · PluginService · ToolboxService · UpdateService │
 │ WorkflowBoard · TelemetryService · CloudBaseHardwareService │
 ├─────────────────────────────────────────────────────────────┤
@@ -192,6 +193,8 @@ YFrame 工具集，个人项目展示
 │ 反射扫描 plugins/ → Assembly.LoadFrom → 懒加载实例           │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+主壳已拆成 ShellLayout、PluginList、StatusBar、ToolboxHost 四个子 ViewModel；窗口、对话框和 UI 线程通过 `IWindowService`、`IDialogService`、`IUiDispatcher` 抽象，避免 ViewModel 直接依赖 `Application.Current`。工作流画布拆成 `WorkflowGraphRenderer` 与 `WorkflowInteractionController`，`WorkflowBoard.xaml.cs` 只保留 View 生命周期和事件转发。
 
 ### 3.4 启动时序
 
@@ -756,7 +759,7 @@ C:\Users\Administrator\Desktop\code\C#\YFrame\SigningKeys\plugins\plugin-manifes
 
 ### 8.2 测试
 
-当前 131 个测试全部通过，覆盖命令、配置、日志、插件调度、文件、TCP、MD5、正则、插件清单签名、安全安装和 ZIP 解压失败行为等核心能力。测试项目通过 `dotnet test YFrame.Tests/YFrame.Tests.csproj` 执行。
+当前 135 个测试全部通过，覆盖命令、配置、日志、插件调度、文件、TCP、MD5、正则、插件清单签名、安全安装、ZIP 解压失败行为和主壳布局状态等核心能力。测试项目通过 `dotnet test YFrame.Tests/YFrame.Tests.csproj` 执行。
 
 ### 8.3 CI
 
@@ -799,17 +802,22 @@ YFrame/
 ├── YFrame/                       # WPF Shell
 │   ├── MainWindow.xaml/.cs
 │   ├── ViewModel/
+│   │   ├── ShellLayoutViewModel.cs
+│   │   ├── PluginListViewModel.cs
+│   │   ├── StatusBarViewModel.cs
+│   │   ├── ToolboxHostViewModel.cs
 │   │   └── WorkflowBoardViewModel.cs
 │   ├── Model/
 │   │   ├── WorkflowModels.cs
 │   │   └── WorkflowLayout.cs
 │   ├── Service/
+│   │   ├── Abstractions/        # IUiDispatcher / IWindowService / IDialogService
 │   │   ├── Telemetry/           # OpenTelemetry / APM
 │   │   ├── CloudBase/           # 硬件表上传
 │   │   ├── Security/            # DPAPI / 引导迁移
-│   │   └── WorkflowStorage.cs
-│   ├── View/UC/
-│   │   └── WorkflowBoard.xaml/.cs
+│   │   └── WorkflowStorage.cs│   ├── View/UC/
+│   │   ├── WorkflowBoard.xaml/.cs
+│   │   └── Workflow/            # Renderer / InteractionController
 │   ├── View/WorkflowConfirmWindow.xaml/.cs
 │   ├── View/UC/Toolbox/
 │   ├── Controls/                 # Sparkline / VerticalText

@@ -6,6 +6,7 @@ using System.Windows.Input;
 using YF_Manager;
 using System.IO;
 using YFrame.Model;
+using YFrame.Service.Abstractions;
 using YFrame.ViewModel;
 
 namespace YFrame
@@ -17,41 +18,6 @@ namespace YFrame
     {
 
         #region 绑定属性（XAML 绑定点，保留在此处）
-
-        private bool _leftVisible;  // 左抽屉显示状态
-        public bool LeftVisible
-        {
-            get => _leftVisible;
-            set => SetProperty(ref _leftVisible, value);
-        }
-
-        private bool _rightVisible; // 右抽屉显示状态
-        public bool RightVisible
-        {
-            get => _rightVisible;
-            set => SetProperty(ref _rightVisible, value);
-        }
-
-        private string _txt_Cpu = "--%";  // CPU显示状态
-        public string Txt_Cpu
-        {
-            get => _txt_Cpu;
-            set => SetProperty(ref _txt_Cpu, value);
-        }
-
-        private string _txt_Memory = "--GB";  // 内存显示状态
-        public string Txt_Memory
-        {
-            get => _txt_Memory;
-            set => SetProperty(ref _txt_Memory, value);
-        }
-
-        private string _logText = string.Empty;  // 日志显示
-        public string LogText
-        {
-            get => _logText;
-            set => SetProperty(ref _logText, value);
-        }
 
         private UserControl _performance_Monitor_View = null!;  // 性能监视器
         public UserControl Performance_Monitor_View
@@ -67,168 +33,20 @@ namespace YFrame
             set => SetProperty(ref _grid_Show_Array, value);
         }
 
-        private bool _isFullScreen;  // 是否处于全屏状态
-        public bool IsFullScreen
-        {
-            get => _isFullScreen;
-            set => SetProperty(ref _isFullScreen, value);
-        }
-
-        private bool _isHotkeyEnabled;  // 热键监控是否开启
-        public bool IsHotkeyEnabled
-        {
-            get => _isHotkeyEnabled;
-            set
-            {
-                if (SetProperty(ref _isHotkeyEnabled, value))
-                    OnPropertyChanged(nameof(HotkeyStatusText));
-            }
-        }
-
-        // 状态栏热键状态文本
-        public string HotkeyStatusText => IsHotkeyEnabled ? "已开启" : "已关闭";
-
-        #region 屏幕缩放比例（全局设置，供截图类插件坐标换算）
-
-        /// <summary>
-        /// 缩放下拉框可选预设值（百分比，使用字符串以便只读下拉框直接绑定 SelectedItem）
-        /// </summary>
-        public List<string> ScreenScaleOptions { get; } = new() { "100", "125", "150", "175", "200" };
-
-        private string _screenScaleText = "125";
-
-        /// <summary>
-        /// 屏幕缩放百分比文本（全局设置，只读下拉框，取值 100-200）：
-        /// 保存到 Config.ScreenScale，截图类插件（OCR 翻译 / 截图标注等）
-        /// 统一读取 YF_Manager.Config.ScreenScaleFactor 进行坐标换算
-        /// </summary>
-        public string ScreenScaleText
-        {
-            get => _screenScaleText;
-            set
-            {
-                // 解析用户输入，校验范围 100-200，合法则保存到全局配置
-                if (int.TryParse(value, out int scale) && scale >= 100 && scale <= 200)
-                {
-                    if (_screenScaleText != scale.ToString())
-                    {
-                        _screenScaleText = scale.ToString();
-                        OnPropertyChanged();
-                        SaveScreenScale(scale);
-                    }
-                }
-                else
-                {
-                    // 非法输入：恢复显示为当前有效值（百分比）
-                    int current = 125;
-                    if (int.TryParse(YF_Manager.Config.ScreenScale, out int saved))
-                        current = Math.Clamp(saved, 100, 200);
-                    _screenScaleText = current.ToString();
-                    OnPropertyChanged();
-                }
-            }
-        }
-
-        /// <summary>
-        /// 保存屏幕缩放比例到全局配置文件（Config/config.conf 的 ScreenScale 键）
-        /// </summary>
-        /// <param name="scale">缩放百分比（100-200）</param>
-        private void SaveScreenScale(int scale)
-        {
-            YF_Manager.Config.ScreenScale = scale.ToString();
-            _logger.LogInfo($"屏幕缩放比例已设置为: {scale}%");
-            _messenger.Send(new LogAppendMessage($"屏幕缩放比例已设置为: {scale}%"));
-        }
-
-        #endregion
-
-        /// <summary>
-        /// 左侧面板激活页：0=插件列表, 1=工具箱, 2=工作任务
-        /// </summary>
-        private int _activeLeftPanel;
-        public int ActiveLeftPanel
-        {
-            get => _activeLeftPanel;
-            set
-            {
-                if (SetProperty(ref _activeLeftPanel, value))
-                    OnPropertyChanged(nameof(IsWorkflowActive));
-            }
-        }
-
-        /// <summary>当前是否显示工作任务流程画布（左侧第 3 个选项卡）。</summary>
-        public bool IsWorkflowActive => ActiveLeftPanel == 2;
-
         /// <summary>工作任务流程画布。</summary>
         public WorkflowBoardViewModel WorkflowBoard { get; } = new();
 
-        /// <summary>
-        /// 右侧面板激活页：0=日志, 1=参数
-        /// </summary>
-        private int _activeRightPanel;
-        public int ActiveRightPanel
-        {
-            get => _activeRightPanel;
-            set => SetProperty(ref _activeRightPanel, value);
-        }
+        /// <summary>主壳布局子 ViewModel。</summary>
+        public ShellLayoutViewModel Shell { get; private set; } = null!;
 
-        public ObservableCollection<PluginsModel> lsPlugins { get; } = new ObservableCollection<PluginsModel>(); // 插件列表
+        /// <summary>插件列表子 ViewModel。</summary>
+        public PluginListViewModel PluginList { get; private set; } = null!;
 
-        private PluginsModel? _selectedPlugin;
-        /// <summary>
-        /// 当前在插件列表中选中的插件（VS 风格列表交互）
-        /// </summary>
-        public PluginsModel? SelectedPlugin
-        {
-            get => _selectedPlugin;
-            set
-            {
-                if (SetProperty(ref _selectedPlugin, value) && value != null)
-                    ShowPlugin(value.ID);
-            }
-        }
+        /// <summary>工具箱子 ViewModel。</summary>
+        public ToolboxHostViewModel Toolbox { get; private set; } = null!;
 
-        /// <summary>
-        /// 工具箱工具列表（左侧工具箱面板数据源）
-        /// </summary>
-        public ObservableCollection<ToolItem> Tools { get; } = new ObservableCollection<ToolItem>();
-
-        private ToolItem? _selectedTool;
-
-        /// <summary>
-        /// 当前在工具箱中选中的工具（选中即打开到主工作区）
-        /// </summary>
-        public ToolItem? SelectedTool
-        {
-            get => _selectedTool;
-            set
-            {
-                if (SetProperty(ref _selectedTool, value) && value != null)
-                    SelectTool(value.ID);
-            }
-        }
-
-        private UserControl? _activeToolView;
-
-        /// <summary>
-        /// 当前在主工作区打开的工具视图（null 表示未打开任何工具）
-        /// </summary>
-        public UserControl? ActiveToolView
-        {
-            get => _activeToolView;
-            set => SetProperty(ref _activeToolView, value);
-        }
-
-        private bool _isToolActive;
-
-        /// <summary>
-        /// 是否正在显示工具箱工具（用于主工作区叠加切换，true 时覆盖插件区）
-        /// </summary>
-        public bool IsToolActive
-        {
-            get => _isToolActive;
-            set => SetProperty(ref _isToolActive, value);
-        }
+        /// <summary>状态栏子 ViewModel。</summary>
+        public StatusBarViewModel StatusBar { get; private set; } = null!;
 
         #endregion
 
@@ -285,7 +103,8 @@ namespace YFrame
         private TrayIconService _trayIconService = null!;
         private YF_Messenger _messenger = null!;
         private YF_FileHelper _fileHelper = null!;
-        private ToolboxService _toolboxService = null!;
+        private IUiDispatcher _uiDispatcher = null!;
+        private IWindowService _windowService = null!;
 
         /// <summary>
         /// 设置依赖项（由 DI 容器创建 AOP 代理后调用）
@@ -300,7 +119,9 @@ namespace YFrame
             TrayIconService trayIconService,
             YF_Messenger messenger,
             YF_FileHelper fileHelper,
-            ToolboxService toolboxService)
+            ToolboxService toolboxService,
+            IUiDispatcher uiDispatcher,
+            IWindowService windowService)
         {
             _logger = logger;
             _logService = logService;
@@ -310,7 +131,24 @@ namespace YFrame
             _trayIconService = trayIconService;
             _messenger = messenger;
             _fileHelper = fileHelper;
-            _toolboxService = toolboxService;
+            _uiDispatcher = uiDispatcher;
+            _windowService = windowService;
+
+            PluginList = new PluginListViewModel(pluginService, userControlsService, logger);
+            PluginList.PluginSelected += OnPluginSelected;
+            Toolbox = new ToolboxHostViewModel(toolboxService, logger);
+            Toolbox.ToolOpened += () => Shell.ActiveLeftPanel = 1;
+            StatusBar = new StatusBarViewModel(logService);
+            Shell = new ShellLayoutViewModel(hotkeyService, windowService, logger);
+        }
+
+        /// <summary>插件选中后关闭工具/流程画布并显示插件。</summary>
+        /// <param name="pluginId">插件 ID</param>
+        private void OnPluginSelected(string pluginId)
+        {
+            Shell.ActiveLeftPanel = 0;
+            Toolbox.CloseAndClearSelection();
+            PluginList.ShowPlugin(pluginId);
         }
 
         #endregion
@@ -328,14 +166,7 @@ namespace YFrame
             _logger.LogInfo("主框架初始化-开始");
 
             // 读取全局屏幕缩放比例（默认 125），供工具栏下拉框展示与截图类插件共享
-            int screenScale = 125;
-            if (int.TryParse(YF_Manager.Config.ScreenScale, out int savedScreenScale))
-                screenScale = Math.Clamp(savedScreenScale, 100, 200);
-            _screenScaleText = screenScale.ToString();
-            // 通知 UI 刷新（DataContext 绑定的首次求值早于 Init，需手动补一次通知）
-            OnPropertyChanged(nameof(ScreenScaleText));
-
-            _logService.OnLogTextChanged = text => LogText = text;
+            Shell.LoadScreenScale();
 
             InitUI();
             InitCommond();
@@ -349,7 +180,7 @@ namespace YFrame
             // 订阅全局热键事件
             _hotkeyService.OnHotkeyPressed += () =>
             {
-                Application.Current.Dispatcher.Invoke(() =>
+                _uiDispatcher.Invoke(() =>
                 {
                     // 热键消息经 Mediator 转发，PluginService 订阅处理
                     _messenger.Send(new HotkeyTriggeredMessage());
@@ -359,15 +190,7 @@ namespace YFrame
             // 订阅托盘图标服务事件
             _trayIconService.OnShowWindow += () =>
             {
-                Application.Current.Dispatcher.Invoke(() =>
-                {
-                    if (Application.Current.MainWindow is MainWindow mainWindow)
-                    {
-                        mainWindow.Show();
-                        mainWindow.WindowState = WindowState.Normal;
-                        mainWindow.Activate();
-                    }
-                });
+                _uiDispatcher.Invoke(_windowService.ShowMainWindow);
             };
             _trayIconService.OnHideWindow += () =>
             {
@@ -376,7 +199,7 @@ namespace YFrame
             };
             _trayIconService.OnExitApplication += () =>
             {
-                Application.Current.Dispatcher.Invoke(() => ExitApplication());
+                _uiDispatcher.Invoke(ExitApplication);
             };
 
             // 委托绑定：性能监视器回调
@@ -393,8 +216,8 @@ namespace YFrame
         {
             try
             {
-                LeftVisible = true;
-                RightVisible = true;
+                Shell.LeftVisible = true;
+                Shell.RightVisible = true;
 
                 Performance_Monitor_View = new PerformanceMonitor();
                 Grid_Show_Array = new Grid();
@@ -402,21 +225,10 @@ namespace YFrame
                 // 通知 PluginService 插件显示区域已就绪
                 _pluginService.SetGridShowArea(Grid_Show_Array);
 
-                // 加载插件列表
+                // 加载插件列表和工具箱列表
                 _userControlsService.LoadAndShowUserControl();
-                foreach (var item in _userControlsService.DctControls)
-                {
-                    lsPlugins.Add(new PluginsModel
-                    {
-                        Name = item.Value.Name,
-                        ID = item.Key,
-                        Status = 0
-                    });
-                }
-
-                // 填充工具箱工具列表
-                foreach (var tool in _toolboxService.GetTools())
-                    Tools.Add(tool);
+                PluginList.Load();
+                Toolbox.Load();
             }
             catch (Exception ex)
             {
@@ -435,31 +247,27 @@ namespace YFrame
                 // ===== 面板切换（委托给 Mediator） =====
                 ToggleLeftToolWindowCommand = new YF_RelayCommand(() =>
                 {
-                    LeftVisible = !LeftVisible;
-                    _logger.LogInfo("左侧边栏-" + (LeftVisible ? "开" : "关"));
+                    Shell.ToggleLeft();
                 });
 
                 ToggleRightToolWindowCommand = new YF_RelayCommand(() =>
                 {
-                    RightVisible = !RightVisible;
-                    _logger.LogInfo("右侧边栏-" + (RightVisible ? "开" : "关"));
+                    Shell.ToggleRight();
                 });
 
                 // ===== 窗口管理 =====
                 Btn_Exit_Command = new YF_RelayCommand(() => ExitApplication());
                 Btn_Minimize_Command = new YF_RelayCommand(() =>
                 {
-                    Application.Current.MainWindow.WindowState = WindowState.Minimized;
+                    _windowService.MinimizeMainWindow();
                     _logger.LogInfo("窗体最小化");
                 });
                 Title_Move_Command = new YF_RelayCommand<object>(param =>
                 {
                     try
                     {
-                        if (param is Border border)
-                            Window.GetWindow(border)?.DragMove();
-                        else if (param is FrameworkElement element)
-                            Window.GetWindow(element)?.DragMove();
+                        if (param is DependencyObject dependencyObject)
+                            _windowService.DragWindow(dependencyObject);
                     }
                     catch (Exception ex)
                     {
@@ -481,7 +289,7 @@ namespace YFrame
                         _ => null
                     };
                     var themeDisplayName = themeKey != null
-                        ? Application.Current?.TryFindResource(themeKey) as string ?? fileName
+                        ? _windowService.FindResourceString(themeKey) ?? fileName
                         : fileName;
                     App.ChangeTheme(themePath);
                     // 记录主题到本地配置，下次启动由 App.ApplySavedTheme() 恢复
@@ -504,14 +312,14 @@ namespace YFrame
 
                 // ===== 插件管理（委托给 PluginService） =====
                 Btn_Plugin_Show_Command = new YF_RelayCommand<string>(parameter =>
-                    _pluginService.ShowPlugin(parameter));
+                    ShowPlugin(parameter));
 
                 // ===== 面板切换（通过 Mediator） =====
                 SwitchLeftPanelCommand = new YF_RelayCommand<string>(panelIndex =>
                 {
                     if (int.TryParse(panelIndex, out var idx))
                     {
-                        ActiveLeftPanel = idx;
+                        Shell.SwitchLeft(idx);
                         _messenger.Send(new PanelSwitchMessage("Left", idx));
                     }
                 });
@@ -519,13 +327,13 @@ namespace YFrame
                 {
                     if (int.TryParse(panelIndex, out var idx))
                     {
-                        ActiveRightPanel = idx;
+                        Shell.SwitchRight(idx);
                         _messenger.Send(new PanelSwitchMessage("Right", idx));
                     }
                 });
 
                 // ===== 热键开关 =====
-                ToggleHotkeyCommand = new YF_RelayCommand(() => ToggleHotkey());
+                ToggleHotkeyCommand = new YF_RelayCommand(() => Shell.ToggleHotkey());
 
                 // ===== 日志操作 =====
                 OpenLogFolderCommand = new YF_RelayCommand(() => OpenLogFolder());
@@ -552,7 +360,7 @@ namespace YFrame
                 ReloadPluginsCommand = new YF_RelayCommand(() => ReloadPlugins());
 
                 // ===== 全屏切换 =====
-                ToggleFullScreenCommand = new YF_RelayCommand(() => ToggleFullScreen());
+                ToggleFullScreenCommand = new YF_RelayCommand(() => Shell.ToggleFullScreen());
 
                 // ===== 工具箱工具 =====
                 SelectToolCommand = new YF_RelayCommand<string>(toolId => SelectTool(toolId));
@@ -571,37 +379,7 @@ namespace YFrame
         [Log(Level = LogLevel.Info, Message = "热键开关切换")]
         public virtual void ToggleHotkey()
         {
-            try
-            {
-                if (!IsHotkeyEnabled)
-                {
-                    if (_hotkeyService.Register())
-                    {
-                        IsHotkeyEnabled = true;
-                        _logger.LogInfo("全局热键 Ctrl+Y 注册成功");
-                    }
-                    else
-                    {
-                        _logger.ErrorInfo("ToggleHotkey", "全局热键 Ctrl+Y 注册失败");
-                    }
-                }
-                else
-                {
-                    if (_hotkeyService.Unregister())
-                    {
-                        IsHotkeyEnabled = false;
-                        _logger.LogInfo("全局热键 Ctrl+Y 注销成功");
-                    }
-                    else
-                    {
-                        _logger.ErrorInfo("ToggleHotkey", "全局热键 Ctrl+Y 注销失败");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.ErrorInfo("ToggleHotkey", ex.Message);
-            }
+            Shell.ToggleHotkey();
         }
 
         /// <summary>
@@ -641,7 +419,7 @@ namespace YFrame
         [Log(Level = LogLevel.Info, Message = "清除日志")]
         public virtual void ClearLog()
         {
-            LogText = _logService.ClearLog();
+            StatusBar.ClearLog();
             _logger.LogInfo("日志面板已清除");
         }
 
@@ -667,28 +445,11 @@ namespace YFrame
                 // 卸载当前显示的插件 UI
                 _pluginService.UnloadCurrentPlugin();
 
-                // 清空列表与字典
-                lsPlugins.Clear();
-                _userControlsService.ClearAllControls();
+                // 重新扫描并通过子 ViewModel 刷新列表
+                int count = PluginList.Reload();
 
-                // 重新扫描加载
-                _userControlsService.LoadAndShowUserControl();
-
-                // 重新填充插件列表
-                foreach (var item in _userControlsService.DctControls)
-                {
-                    lsPlugins.Add(new PluginsModel
-                    {
-                        Name = item.Value.Name,
-                        ID = item.Key,
-                        Status = 0
-                    });
-                }
-
-                // 重置选中项，避免指向已清除的旧对象
-                SelectedPlugin = null;
-                _logger.LogInfo($"插件重新加载完成，共 {lsPlugins.Count} 个插件");
-                _messenger.Send(new LogAppendMessage($"插件已重新加载，共 {lsPlugins.Count} 个"));
+                _logger.LogInfo($"插件重新加载完成，共 {count} 个插件");
+                _messenger.Send(new LogAppendMessage($"插件已重新加载，共 {count} 个"));
             }
             catch (Exception ex)
             {
@@ -700,13 +461,9 @@ namespace YFrame
         public virtual void ShowPlugin(string pluginId)
         {
             // 显示插件时关闭工具箱工具视图和流程画布
-            ActiveLeftPanel = 0;
-            if (IsToolActive)
-            {
-                ActiveToolView = null;
-                IsToolActive = false;
-            }
-            _pluginService.ShowPlugin(pluginId);
+            Shell.ActiveLeftPanel = 0;
+            Toolbox.CloseAndClearSelection();
+            PluginList.ShowPlugin(pluginId);
         }
 
         [Log(Level = LogLevel.Info, Message = "发送命令")]
@@ -756,15 +513,11 @@ namespace YFrame
         {
             try
             {
-                var view = _toolboxService.OpenTool(toolId);
-                if (view == null)
-                {
-                    _logger.ErrorInfo("SelectTool", $"工具箱中不存在该工具: {toolId}");
+                Toolbox.SelectTool(toolId);
+                if (!Toolbox.IsToolActive)
                     return;
-                }
-                ActiveToolView = view;
-                IsToolActive = true;
-                ActiveLeftPanel = 1;
+
+                Shell.ActiveLeftPanel = 1;
                 _logger.LogInfo($"工具箱工具已打开: {toolId}");
             }
             catch (Exception ex)
@@ -779,8 +532,7 @@ namespace YFrame
         [Log(Level = LogLevel.Info, Message = "关闭工具箱工具")]
         public virtual void CloseTool()
         {
-            ActiveToolView = null;
-            IsToolActive = false;
+            Toolbox.CloseTool();
             _logger.LogInfo("工具箱工具已关闭");
         }
 
@@ -793,11 +545,8 @@ namespace YFrame
         {
             try
             {
-                var aboutWindow = new View.AboutWindow
-                {
-                    Owner = Application.Current.MainWindow
-                };
-                aboutWindow.ShowDialog();
+                var aboutWindow = new View.AboutWindow();
+                _windowService.ShowDialog(aboutWindow);
                 _logger.LogInfo("关于窗口已打开");
             }
             catch (Exception ex)
@@ -811,11 +560,8 @@ namespace YFrame
         {
             try
             {
-                var pluginManagerWindow = new View.PluginManagerWindow
-                {
-                    Owner = Application.Current.MainWindow
-                };
-                pluginManagerWindow.ShowDialog();
+                var pluginManagerWindow = new View.PluginManagerWindow();
+                _windowService.ShowDialog(pluginManagerWindow);
                 _logger.LogInfo("插件管理器窗口已打开");
             }
             catch (Exception ex)
@@ -831,8 +577,7 @@ namespace YFrame
             {
                 if (e.OriginalSource is Border)
                 {
-                    var window = Window.GetWindow((DependencyObject)sender);
-                    window?.DragMove();
+                    _windowService.DragWindow((DependencyObject)sender);
                 }
             }
             catch (Exception ex)
@@ -848,8 +593,7 @@ namespace YFrame
         {
             try
             {
-                Txt_Cpu = cpu + "%";
-                Txt_Memory = memory + "GB";
+                StatusBar.ShowCpuMemory(cpu, memory);
             }
             catch (Exception ex)
             {
@@ -863,19 +607,7 @@ namespace YFrame
         [Log(Level = LogLevel.Info, Message = "切换全屏")]
         public virtual void ToggleFullScreen()
         {
-            try
-            {
-                if (Application.Current.MainWindow is MainWindow mainWindow)
-                {
-                    mainWindow.ToggleFullScreen();
-                    IsFullScreen = !IsFullScreen;
-                    _logger.LogInfo(IsFullScreen ? "进入全屏模式" : "退出全屏模式");
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.ErrorInfo("ToggleFullScreen", ex.Message);
-            }
+            Shell.ToggleFullScreen();
         }
 
         [Log(Level = LogLevel.Info, Message = "最小化到系统托盘")]
@@ -883,11 +615,7 @@ namespace YFrame
         {
             try
             {
-                Application.Current.Dispatcher.Invoke(() =>
-                {
-                    if (Application.Current.MainWindow is MainWindow mainWindow)
-                        mainWindow.Hide();
-                });
+                _windowService.HideMainWindow();
                 _logger.LogInfo("最小化到系统托盘");
             }
             catch (Exception ex)
@@ -903,7 +631,7 @@ namespace YFrame
             {
                 _trayIconService.MarkExiting();
                 _logger.LogInfo("退出应用程序");
-                Application.Current.Shutdown();
+                _windowService.Shutdown();
             }
             catch (Exception ex)
             {
