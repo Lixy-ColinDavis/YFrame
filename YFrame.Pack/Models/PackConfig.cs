@@ -25,15 +25,15 @@ public sealed class PackConfig
 
     /// <summary>发布包压缩源目录（Release 输出目录）。</summary>
     public string ReleaseSourceDirectory { get; set; } =
-        @"C:\Users\Administrator\Desktop\code\C#\YFrame\YFrame\bin\Release\net8.0-windows";
+        @"..\..\..\..\YFrame\bin\Release\net8.0-windows";
 
     /// <summary>发布包 ZIP 输出目录，默认 Pack 项目根目录。</summary>
     public string ReleaseArchiveOutputDirectory { get; set; } =
-        @"C:\Users\Administrator\Desktop\code\C#\YFrame\YFrame.Pack";
+        @"..\..\..\..\YFrame.Pack";
 
     /// <summary>Version.props 路径。</summary>
     public string VersionPropsPath { get; set; } =
-        @"C:\Users\Administrator\Desktop\code\C#\YFrame\Version.props";
+        @"..\..\..\..\Version.props";
 
     /// <summary>配置文件完整路径。</summary>
     public static string ConfigPath => Path.Combine(AppContext.BaseDirectory, FileName);
@@ -54,7 +54,7 @@ public sealed class PackConfig
 
             // 旧配置可能缺少输出目录，补齐为默认目录
             if (string.IsNullOrWhiteSpace(config.OutputDirectory))
-                config.OutputDirectory = Path.Combine(AppContext.BaseDirectory, "output");
+                config.OutputDirectory = "output";
 
             if (string.IsNullOrWhiteSpace(config.CurrentUrl))
                 config.CurrentUrl = CreateDefault().CurrentUrl;
@@ -70,6 +70,11 @@ public sealed class PackConfig
             if (string.IsNullOrWhiteSpace(config.VersionPropsPath))
                 config.VersionPropsPath = defaults.VersionPropsPath;
 
+            // 相对路径统一按 exe 所在目录解析，保证整体移动后仍可用
+            config.OutputDirectory = ResolvePath(config.OutputDirectory);
+            config.ReleaseSourceDirectory = ResolvePath(config.ReleaseSourceDirectory);
+            config.ReleaseArchiveOutputDirectory = ResolvePath(config.ReleaseArchiveOutputDirectory);
+            config.VersionPropsPath = ResolvePath(config.VersionPropsPath);
             return config;
         }
         catch
@@ -90,7 +95,17 @@ public sealed class PackConfig
             if (!string.IsNullOrWhiteSpace(directory))
                 Directory.CreateDirectory(directory);
 
-            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, JsonOptions));
+            // 落盘时转成相对路径，避免下次移动目录后仍指向旧机器绝对路径
+            var portable = new PackConfig
+            {
+                OutputDirectory = ToPortablePath(OutputDirectory),
+                CurrentUrl = CurrentUrl,
+                IncrementUrl = IncrementUrl,
+                ReleaseSourceDirectory = ToPortablePath(ReleaseSourceDirectory),
+                ReleaseArchiveOutputDirectory = ToPortablePath(ReleaseArchiveOutputDirectory),
+                VersionPropsPath = ToPortablePath(VersionPropsPath)
+            };
+            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(portable, JsonOptions));
         }
         catch
         {
@@ -99,10 +114,43 @@ public sealed class PackConfig
     }
 
     /// <summary>创建默认配置。</summary>
-    private static PackConfig CreateDefault() => new()
+    private static PackConfig CreateDefault()
     {
-        OutputDirectory = Path.Combine(AppContext.BaseDirectory, "output")
-    };
+        var config = new PackConfig
+        {
+            OutputDirectory = Path.Combine(AppContext.BaseDirectory, "output")
+        };
+        config.ReleaseSourceDirectory = ResolvePath(config.ReleaseSourceDirectory);
+        config.ReleaseArchiveOutputDirectory = ResolvePath(config.ReleaseArchiveOutputDirectory);
+        config.VersionPropsPath = ResolvePath(config.VersionPropsPath);
+        return config;
+    }
+
+    /// <summary>把配置中的相对路径解析为基于 exe 目录的绝对路径。</summary>
+    /// <param name="path">配置路径</param>
+    /// <returns>绝对路径</returns>
+    private static string ResolvePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return path;
+
+        return Path.IsPathRooted(path)
+            ? Path.GetFullPath(path)
+            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
+    }
+
+    /// <summary>把绝对路径转换为相对 exe 目录的可移植路径。</summary>
+    /// <param name="path">绝对或相对路径</param>
+    /// <returns>相对路径；跨盘时保留绝对路径</returns>
+    private static string ToPortablePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return path;
+
+        string absolute = ResolvePath(path);
+        string relative = Path.GetRelativePath(AppContext.BaseDirectory, absolute);
+        return Path.IsPathRooted(relative) ? absolute : relative;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

@@ -741,7 +741,7 @@ COS 对象键统一为 `YFrame/update/{uat|pdt}/{文件名}`。上传器固定�
 插件签名私钥默认路径：
 
 ```text
-C:\Users\Administrator\Desktop\code\C#\YFrame\SigningKeys\plugins\plugin-manifest-2026-01.private.pem
+<repo-root>\SigningKeys\plugins\plugin-manifest-2026-01.private.pem
 ```
 
 私钥只用于上传器签名，不能上传到 COS、不能提交 Git、不能复制到客户端。
