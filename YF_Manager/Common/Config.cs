@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.CompilerServices;
 using YFrame.Common;
 
@@ -48,11 +49,19 @@ namespace YF_Manager
         }
 
         /// <summary>
-        /// 日志路径
+        /// 日志路径。
+        /// 配置中可保存相对路径（默认 Log），读取时统一基于程序目录解析为绝对路径，
+        /// 避免日志位置随进程当前工作目录变化。
         /// </summary>
         public static string LogPath
         {
-            get => Get(@"Log");
+            get
+            {
+                string configured = Get(@"Log");
+                return Path.IsPathRooted(configured)
+                    ? Path.GetFullPath(configured)
+                    : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, configured));
+            }
             set => Set(value);
         }
 
