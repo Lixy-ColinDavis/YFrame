@@ -191,6 +191,16 @@ namespace YFrame
                 Debug.WriteLine($"[App] 关闭 APM 失败: {ex.Message}");
             }
 
+            // 排空日志队列并关闭后台 Writer，避免正常退出时丢失最后一批日志
+            try
+            {
+                YF_Manager_Log.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[App] 关闭日志 Writer 失败: {ex.Message}");
+            }
+
             try
             {
                 if (_singleInstanceMutex != null)
