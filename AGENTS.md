@@ -244,6 +244,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `UserControlsService` | 反射扫描/加载/实例化插件、懒加载、卸载 |
 | `PluginManagerService` | 连接插件服务器、拉取列表、下载/解压 |
 | `IUiDispatcher` / `IWindowService` / `IDialogService` | 隔离 UI 线程、窗口和对话框，便于 ViewModel 测试 |
+| `YF_ScreenCaptureCore` | 无 UI 的 BitBlt 虚拟屏幕/区域截图，输出 BGRA 原始像素 |
 | `ShellLayoutViewModel` | 抽屉、面板、全屏、缩放、热键状态 |
 | `PluginListViewModel` | 插件列表、选择和重载 |
 | `StatusBarViewModel` | CPU、内存、日志文本 |
@@ -606,6 +607,7 @@ YFrame/
 │   ├── Common/Tools/YF_ConfigHelper.cs
 │   ├── Common/Tools/YF_ZipHelper.cs
 │   ├── Common/Tools/YF_Sha256Hasher.cs
+│   ├── Common/Tools/YF_ScreenCaptureCore.cs
 │   ├── Common/Tools/YF_ManifestSigner.cs
 │   └── Common/Interceptors/LogInterceptor.cs
 ├── YFrame.Pack/

@@ -146,6 +146,7 @@ YFrame 工具集，个人项目展示
 | 云端同步 | CloudBase PostgreSQL PostgREST RPC |
 | COS | `Tencent.QCloud.Cos.Sdk` 简单上传 |
 | 系统能力 | WMI、Win32 P/Invoke（user32 / winmm / cfgmgr32 / gdi32） |
+| 截图 | `YF_ScreenCaptureCore`：GDI BitBlt，输出 BGRA 原始像素 |
 | 压缩/网络 | `System.IO.Compression`、`HttpClient`、`HttpListener`、`System.Net.Sockets` |
 | AI / OCR | LLamaSharp 0.27 + CUDA 12、PaddleOCRSharp 6.1 |
 | 串口 | `System.IO.Ports` 8.0 |
@@ -815,7 +816,8 @@ YFrame/
 │   │   ├── Telemetry/           # OpenTelemetry / APM
 │   │   ├── CloudBase/           # 硬件表上传
 │   │   ├── Security/            # DPAPI / 引导迁移
-│   │   └── WorkflowStorage.cs│   ├── View/UC/
+│   │   └── WorkflowStorage.cs
+│   ├── View/UC/
 │   │   ├── WorkflowBoard.xaml/.cs
 │   │   └── Workflow/            # Renderer / InteractionController
 │   ├── View/WorkflowConfirmWindow.xaml/.cs
