@@ -161,13 +161,8 @@
                         </StackPanel>
 
                         <!-- 拖拽区域（避开右侧按钮） -->
-                        <Border Name="Title_Border" Background="Transparent" Margin="0,0,132,0">
-                            <Border.InputBindings>
-                                <MouseBinding MouseAction="LeftClick"
-                                              Command="{Binding Title_Move_Command}"
-                                              CommandParameter="{Binding ElementName=Title_Border}"/>
-                            </Border.InputBindings>
-                        </Border>
+                        <Border Name="Title_Border" Background="Transparent" Margin="0,0,132,0"
+                                MouseLeftButtonDown="Title_Border_MouseLeftButtonDown"/>
 
                         <!-- 窗口控制按钮：禁用悬停提示，避免浮层遮住按钮边缘 -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
@@ -702,7 +697,7 @@
                     <!-- 主工作区 -->
                     <Grid x:Name="DynamicContentHost" Grid.Row="1" Grid.Column="1"
                           Background="{DynamicResource BackgroundBrush}">
-                        <ContentControl Content="{Binding Grid_Show_Array}" Margin="14,4,14,14">
+                        <ContentControl x:Name="PluginHost" Margin="14,4,14,14">
                             <ContentControl.Style>
                                 <Style TargetType="ContentControl">
                                     <Style.Triggers>
@@ -716,7 +711,7 @@
                                 </Style>
                             </ContentControl.Style>
                         </ContentControl>
-                        <ContentControl Content="{Binding Toolbox.ActiveToolView}" Margin="14,4,14,4">
+                        <ContentControl x:Name="ToolboxHost" Margin="14,4,14,4">
                             <ContentControl.Style>
                                 <Style TargetType="ContentControl">
                                     <Style.Triggers>
@@ -1001,7 +996,7 @@
                                         <TextBlock Text="{DynamicResource key_Performance monitor}"
                                                    Style="{StaticResource SectionTitle}"/>
                                     </Border>
-                                    <ContentControl Content="{Binding Performance_Monitor_View}"
+                                    <ContentControl x:Name="PerformanceHost"
                                                     Margin="6"/>
                                 </DockPanel>
                             </Border>

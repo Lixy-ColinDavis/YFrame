@@ -136,15 +136,17 @@ plugins/
 ### 4.3 加载流程
 
 ```text
-UserControlsService.LoadAndShowUserControl()
+PluginCatalog.Scan()
   → 扫描 plugins/*/YF_*.dll
   → 过滤 YF_Manager.dll
   → Assembly.LoadFrom
-  → 读取 I_YF_Detail 元数据（懒加载）
+  → 读取 I_YF_Detail 元数据（只建 ViewModel，不建 UserControl）
   → 用户点击插件
-  → Activator.CreateInstance ViewModel
-  → 创建 MainControl
-  → 绑定 DataContext
+  → PluginService.ShowPlugin(id)
+  → PluginActivated 事件
+  → MainWindow.PluginHost
+  → WpfPluginViewFactory.Create(id)
+  → 创建 MainControl 并绑定 DataContext
 ```
 
 ### 4.4 回调与命令
@@ -240,8 +242,9 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | 服务 | 职责 |
 |---|---|
 | `LogService` | 500 行日志缓冲、追加/清空、日志面板 |
-| `PluginService` | 插件显示、命令转发、热键路由、脚本命令、回调 |
-| `UserControlsService` | 反射扫描/加载/实例化插件、懒加载、卸载 |
+| `PluginService` | 插件激活、命令转发、热键路由、脚本命令、回调；不持有控件 |
+| `PluginCatalog` | 扫描插件目录、读取插件元数据；不创建 UserControl |
+| `WpfPluginViewFactory` | View 层插件视图工厂，按约定创建 MainControl |
 | `PluginManagerService` | 连接插件服务器、拉取列表、下载/解压 |
 | `IUiDispatcher` / `IWindowService` / `IDialogService` | 隔离 UI 线程、窗口和对话框，便于 ViewModel 测试 |
 | `YF_ScreenCaptureCore` | 无 UI 的 BitBlt 虚拟屏幕/区域截图，输出 BGRA 原始像素 |
@@ -252,7 +255,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `ToolboxHostViewModel` | 工具列表、打开和关闭 |
 | `HotkeyService` | Win32 `RegisterHotKey`、WndProc、Ctrl+Y |
 | `TrayIconService` | Shell_NotifyIcon、托盘菜单 |
-| `ToolboxService` | 工具注册表、视图工厂、视图缓存 |
+| `WpfToolboxViewFactory` | View 层工具视图工厂、注册表、视图缓存 |
 | `UpdateService` | 远端版本检查、三天跳过、启动 updater |
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
 | `CloudBaseHardwareService` | 硬件结果通过 RPC 按 `device_name` upsert |
@@ -307,7 +310,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | MD5 校验 | `md5-compare` | 单文件/双文件对比 |
 | 硬件检查 | `hardware-info` | WMI + 音频 + 磁盘测速 + 多显示器 |
 
-工具箱工具通过 `ToolboxService` 注册，视图缓存，关闭不销毁。
+工具箱工具通过 `WpfToolboxViewFactory` 注册，视图缓存，关闭不销毁；工具视图由 MainWindow 的 ToolboxHost 承载。
 
 ---
 

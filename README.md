@@ -182,7 +182,8 @@ YFrame 工具集，个人项目展示
 │ Application Services                                        │
 │ MainWindowViewModel（Shell 协调器）                          │
 │ ShellLayout / PluginList / StatusBar / ToolboxHost          │
-│ LogService · PluginService · ToolboxService · UpdateService │
+│ LogService · PluginService · PluginCatalog · UpdateService  │
+│ WpfPluginViewFactory · WpfToolboxViewFactory                │
 │ WorkflowBoard · TelemetryService · CloudBaseHardwareService │
 ├─────────────────────────────────────────────────────────────┤
 │ Cross-cutting                                               │

@@ -26,6 +26,12 @@ public interface IWindowService
     /// <param name="window">待显示窗口</param>
     void ShowDialog(Window window);
 
+    /// <summary>显示关于窗口。</summary>
+    void ShowAboutDialog();
+
+    /// <summary>显示插件管理器窗口。</summary>
+    void ShowPluginManagerDialog();
+
     /// <summary>拖动当前窗口。</summary>
     /// <param name="source">窗口内的元素</param>
     void DragWindow(DependencyObject source);

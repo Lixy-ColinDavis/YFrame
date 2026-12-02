@@ -1,4 +1,4 @@
-using YFrame;
+using YFrame.Model;
 using YF_Manager;
 
 namespace YFrame.Tests.YFrame.Model

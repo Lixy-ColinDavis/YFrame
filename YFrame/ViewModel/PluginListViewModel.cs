@@ -1,33 +1,32 @@
 using System;
 using System.Collections.ObjectModel;
-using System.Linq;
 using YF_Manager;
 using YFrame.Model;
+using YFrame.Service;
 
 namespace YFrame.ViewModel;
 
 /// <summary>
-/// 插件列表 ViewModel：扫描结果、选中项和重载逻辑。
-/// 不依赖 WPF 控件，可在普通单元测试中构造。
+/// 插件列表 ViewModel：只依赖插件目录元数据，不依赖 WPF 控件。
 /// </summary>
 public sealed class PluginListViewModel : ViewModelBase
 {
     private readonly PluginService _pluginService;
-    private readonly UserControlsService _userControlsService;
+    private readonly PluginCatalog _catalog;
     private readonly YF_Manager_Log _logger;
     private PluginsModel? _selectedPlugin;
 
     /// <summary>创建插件列表 ViewModel。</summary>
     /// <param name="pluginService">插件命令服务</param>
-    /// <param name="userControlsService">插件扫描服务</param>
+    /// <param name="catalog">插件元数据目录</param>
     /// <param name="logger">日志对象</param>
     public PluginListViewModel(
         PluginService pluginService,
-        UserControlsService userControlsService,
+        PluginCatalog catalog,
         YF_Manager_Log logger)
     {
         _pluginService = pluginService;
-        _userControlsService = userControlsService;
+        _catalog = catalog;
         _logger = logger;
     }
 
@@ -50,16 +49,16 @@ public sealed class PluginListViewModel : ViewModelBase
     /// <summary>用户选中插件时触发，由 Shell 负责关闭工具箱/流程画布。</summary>
     public event Action<string>? PluginSelected;
 
-    /// <summary>从已扫描的插件字典填充列表。</summary>
+    /// <summary>从插件目录填充列表。</summary>
     public void Load()
     {
         Plugins.Clear();
-        foreach (var item in _userControlsService.DctControls.OrderBy(item => item.Key))
+        foreach (PluginDescriptor descriptor in _catalog.Ordered())
         {
             Plugins.Add(new PluginsModel
             {
-                Name = item.Value.Name,
-                ID = item.Key,
+                Name = descriptor.Name,
+                ID = descriptor.Id,
                 Status = 0
             });
         }
@@ -70,8 +69,7 @@ public sealed class PluginListViewModel : ViewModelBase
     public int Reload()
     {
         _pluginService.UnloadCurrentPlugin();
-        _userControlsService.ClearAllControls();
-        _userControlsService.LoadAndShowUserControl();
+        _catalog.Scan();
         Load();
         SelectedPlugin = null;
         _logger.LogInfo($"插件重新加载完成，共 {Plugins.Count} 个插件");

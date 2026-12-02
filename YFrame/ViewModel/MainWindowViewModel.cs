@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using YF_Manager;
 using System.IO;
 using YFrame.Model;
+using YFrame.Service;
 using YFrame.Service.Abstractions;
 using YFrame.ViewModel;
 
@@ -18,20 +18,6 @@ namespace YFrame
     {
 
         #region 绑定属性（XAML 绑定点，保留在此处）
-
-        private UserControl _performance_Monitor_View = null!;  // 性能监视器
-        public UserControl Performance_Monitor_View
-        {
-            get => _performance_Monitor_View;
-            set => SetProperty(ref _performance_Monitor_View, value);
-        }
-
-        private Grid _grid_Show_Array = null!;  // 用户控件(插件)显示列表
-        public Grid Grid_Show_Array
-        {
-            get => _grid_Show_Array;
-            set => SetProperty(ref _grid_Show_Array, value);
-        }
 
         /// <summary>工作任务流程画布。</summary>
         public WorkflowBoardViewModel WorkflowBoard { get; } = new();
@@ -56,7 +42,6 @@ namespace YFrame
         public ICommand ToggleLeftToolWindowCommand { get; set; } = null!;       // 左侧抽屉事件
         public ICommand ToggleRightToolWindowCommand { get; set; } = null!;      // 右侧抽屉事件
         public ICommand SetThemeCommand { get; set; } = null!;                   // 主题切换事件（参数为主题路径）
-        public ICommand Title_Move_Command { get; set; } = null!;                // 窗体拖拽移动事件
         public ICommand Btn_Minimize_Command { get; set; } = null!;              // 窗体最小化事件
         public ICommand ToggleChineseCommand { get; set; } = null!;              // 中文切换事件
         public ICommand ToggleEnglishCommand { get; set; } = null!;              // 英文切换事件
@@ -98,7 +83,7 @@ namespace YFrame
         private YF_Manager_Log _logger = null!;
         private LogService _logService = null!;
         private PluginService _pluginService = null!;
-        private UserControlsService _userControlsService = null!;
+        private PluginCatalog _pluginCatalog = null!;
         private HotkeyService _hotkeyService = null!;
         private TrayIconService _trayIconService = null!;
         private YF_Messenger _messenger = null!;
@@ -114,19 +99,19 @@ namespace YFrame
             YF_Manager_Log logger,
             LogService logService,
             PluginService pluginService,
-            UserControlsService userControlsService,
+            PluginCatalog pluginCatalog,
             HotkeyService hotkeyService,
             TrayIconService trayIconService,
             YF_Messenger messenger,
             YF_FileHelper fileHelper,
-            ToolboxService toolboxService,
+            IToolboxCatalog toolboxService,
             IUiDispatcher uiDispatcher,
             IWindowService windowService)
         {
             _logger = logger;
             _logService = logService;
             _pluginService = pluginService;
-            _userControlsService = userControlsService;
+            _pluginCatalog = pluginCatalog;
             _hotkeyService = hotkeyService;
             _trayIconService = trayIconService;
             _messenger = messenger;
@@ -134,7 +119,7 @@ namespace YFrame
             _uiDispatcher = uiDispatcher;
             _windowService = windowService;
 
-            PluginList = new PluginListViewModel(pluginService, userControlsService, logger);
+            PluginList = new PluginListViewModel(pluginService, pluginCatalog, logger);
             PluginList.PluginSelected += OnPluginSelected;
             Toolbox = new ToolboxHostViewModel(toolboxService, logger);
             Toolbox.ToolOpened += () => Shell.ActiveLeftPanel = 1;
@@ -219,14 +204,8 @@ namespace YFrame
                 Shell.LeftVisible = true;
                 Shell.RightVisible = true;
 
-                Performance_Monitor_View = new PerformanceMonitor();
-                Grid_Show_Array = new Grid();
-
-                // 通知 PluginService 插件显示区域已就绪
-                _pluginService.SetGridShowArea(Grid_Show_Array);
-
-                // 加载插件列表和工具箱列表
-                _userControlsService.LoadAndShowUserControl();
+                // 插件视图由 View 层 PluginHost 创建；这里只扫描元数据
+                _pluginCatalog.Scan();
                 PluginList.Load();
                 Toolbox.Load();
             }
@@ -261,18 +240,6 @@ namespace YFrame
                 {
                     _windowService.MinimizeMainWindow();
                     _logger.LogInfo("窗体最小化");
-                });
-                Title_Move_Command = new YF_RelayCommand<object>(param =>
-                {
-                    try
-                    {
-                        if (param is DependencyObject dependencyObject)
-                            _windowService.DragWindow(dependencyObject);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.ErrorInfo("Title_Move_Command", ex.Message);
-                    }
                 });
 
                 // ===== 主题/语言（通过 Mediator 通知所有订阅者） =====
@@ -502,7 +469,7 @@ namespace YFrame
 
         #endregion
 
-        #region 工具箱操作（委托给 ToolboxService）
+        #region 工具箱操作（委托给 ToolboxHost）
 
         /// <summary>
         /// 打开指定工具箱工具到主工作区（叠加显示，不清空插件区）
@@ -545,8 +512,7 @@ namespace YFrame
         {
             try
             {
-                var aboutWindow = new View.AboutWindow();
-                _windowService.ShowDialog(aboutWindow);
+                _windowService.ShowAboutDialog();
                 _logger.LogInfo("关于窗口已打开");
             }
             catch (Exception ex)
@@ -560,29 +526,12 @@ namespace YFrame
         {
             try
             {
-                var pluginManagerWindow = new View.PluginManagerWindow();
-                _windowService.ShowDialog(pluginManagerWindow);
+                _windowService.ShowPluginManagerDialog();
                 _logger.LogInfo("插件管理器窗口已打开");
             }
             catch (Exception ex)
             {
                 _logger.ErrorInfo("ShowPluginManager", ex.Message);
-            }
-        }
-
-        [Log(Level = LogLevel.Info, Message = "窗体移动")]
-        public virtual void Move_Window(object sender, MouseButtonEventArgs e)
-        {
-            try
-            {
-                if (e.OriginalSource is Border)
-                {
-                    _windowService.DragWindow((DependencyObject)sender);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.ErrorInfo("Move_Window", ex.Message);
             }
         }
 

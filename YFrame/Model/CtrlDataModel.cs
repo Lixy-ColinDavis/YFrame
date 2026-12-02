@@ -1,34 +1,25 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Controls;
 using YF_Manager;
 
-namespace YFrame
+namespace YFrame.Model
 {
     /// <summary>
-    /// 插件信息类，用于存储插件进行加载和切换
+    /// 兼容保留的插件数据模型：只保存元数据和命令处理器，
+    /// 不再持有 UserControl；插件视图由 View 层 PluginHost 创建。
     /// </summary>
     public class CtrlDataModel
     {
-        // 插件名称；未加载时为空字符串
+        /// <summary>插件名称。</summary>
         public string Name { get; set; } = string.Empty;
 
-        // 插件对象-默认不保存，只存加载的那个，节省性能
-        public UserControl? userControl { get; set; }
-
-        // 命令对象-默认不保存，只存加载的那个，节省性能
+        /// <summary>插件命令处理器。</summary>
         public I_YF_Command? CommandHandler { get; set; }
 
-        // 插件ID，便于 O(1) 直接获取，避免遍历字典反查
+        /// <summary>插件 ID。</summary>
         public string PluginId { get; set; } = string.Empty;
 
-
-        // 本框架不长期持有全部插件实例，仅保留当前显示的那个（切换即重建，旧实例被 GC 回收）
-        public object? LastSubscribedHandler { get; set; } = null;
-
-        public Dictionary<string, object> Parameters = new Dictionary<string, object>();
+        /// <summary>插件参数。</summary>
+        public Dictionary<string, object> Parameters { get; set; } = new();
     }
 }

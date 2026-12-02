@@ -11,6 +11,8 @@ using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
 using YFrame.ViewModel;
+using YFrame.View.PluginHost;
+using YFrame.View.Toolbox;
 
 namespace YFrame
 {
@@ -106,6 +108,9 @@ namespace YFrame
         private readonly MainWindowViewModel _viewModel;
         private readonly HotkeyService _hotkeyService;
         private readonly TrayIconService _trayIconService;
+        private readonly PluginService _pluginService;
+        private readonly WpfPluginViewFactory _pluginViewFactory;
+        private readonly WpfToolboxViewFactory _toolboxService;
 
         // 首页当前选中的分页（0=欢迎，1=插件加载，2=性能自检，3=启动就绪）
         private int _homeSectionIndex;
@@ -119,14 +124,35 @@ namespace YFrame
         /// <param name="viewModel">主窗口 ViewModel</param>
         /// <param name="hotkeyService">全局热键服务</param>
         /// <param name="trayIconService">托盘图标服务</param>
-        public MainWindow(MainWindowViewModel viewModel, HotkeyService hotkeyService, TrayIconService trayIconService)
+        /// <param name="pluginService">插件应用服务</param>
+        /// <param name="pluginViewFactory">WPF 插件视图工厂</param>
+        /// <param name="toolboxService">工具箱视图工厂</param>
+        public MainWindow(
+            MainWindowViewModel viewModel,
+            HotkeyService hotkeyService,
+            TrayIconService trayIconService,
+            PluginService pluginService,
+            WpfPluginViewFactory pluginViewFactory,
+            WpfToolboxViewFactory toolboxService)
         {
             _viewModel = viewModel;
             _hotkeyService = hotkeyService;
             _trayIconService = trayIconService;
+            _pluginService = pluginService;
+            _pluginViewFactory = pluginViewFactory;
+            _toolboxService = toolboxService;
 
             InitializeComponent();
             DataContext = viewModel;
+
+            // 性能监视器属于 View，由窗口创建，不进入 ViewModel
+            PerformanceHost.Content = new PerformanceMonitor();
+
+            // 插件激活只传元数据，具体 UserControl 由 View 层创建
+            _pluginService.PluginActivated += OnPluginActivated;
+            _viewModel.Toolbox.ToolViewChanged += OnToolViewChanged;
+            Closed += OnWindowClosed;
+
             viewModel.Init();
 
             // 圆角窗口外壳需要按实际尺寸裁剪，否则标题栏/内容会溢出圆角
@@ -138,6 +164,74 @@ namespace YFrame
 
             // 注册 ESC 键退出全屏
             PreviewKeyDown += MainWindow_PreviewKeyDown;
+        }
+
+        /// <summary>
+        /// 插件激活事件：在 View 层创建并承载插件 UserControl。
+        /// </summary>
+        /// <param name="descriptor">插件元数据；null 表示卸载</param>
+        private void OnPluginActivated(PluginDescriptor? descriptor)
+        {
+            // 插件激活可能由后台线程触发，视图创建必须回到 UI 线程
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(() => OnPluginActivated(descriptor)));
+                return;
+            }
+
+            if (descriptor == null)
+            {
+                PluginHost.Content = null;
+                _pluginService.AttachCommandHandler(null);
+                return;
+            }
+
+            PluginViewInstance? instance = _pluginViewFactory.Create(descriptor);
+            PluginHost.Content = instance?.View;
+            _pluginService.AttachCommandHandler(instance?.CommandHandler);
+        }
+
+        /// <summary>窗口关闭时解除插件激活事件，避免窗口已关闭仍收到通知。</summary>
+        private void OnWindowClosed(object? sender, EventArgs e)
+        {
+            _pluginService.PluginActivated -= OnPluginActivated;
+            _viewModel.Toolbox.ToolViewChanged -= OnToolViewChanged;
+        }
+
+        /// <summary>
+        /// 工具箱打开/关闭请求：由 View 创建并承载工具 UserControl。
+        /// </summary>
+        private void OnToolViewChanged(string? toolId)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(() => OnToolViewChanged(toolId)));
+                return;
+            }
+
+            if (string.IsNullOrEmpty(toolId))
+            {
+                ToolboxHost.Content = null;
+                return;
+            }
+
+            ToolboxHost.Content = _toolboxService.OpenTool(toolId);
+        }
+
+        /// <summary>标题栏拖拽移动窗口；由 View 处理，不进入 ViewModel。</summary>
+        private void Title_Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is Border)
+            {
+                try
+                {
+                    DragMove();
+                }
+                catch (InvalidOperationException)
+                {
+                    // 鼠标已释放等极端情况，忽略即可
+                }
+            }
         }
 
         /// <summary>

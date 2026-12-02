@@ -15,6 +15,8 @@ using YFrame.Service.Abstractions;
 using YFrame.Service.Security;
 using YFrame.Service.Telemetry;
 using YFrame.View;
+using YFrame.View.PluginHost;
+using YFrame.View.Toolbox;
 
 namespace YFrame
 {
@@ -359,25 +361,22 @@ namespace YFrame
                 sp.GetRequiredService<YF_Messenger>()
             ));
 
-            // UserControlsService：AOP 代理 + 依赖注入
-            services.AddSingleton(sp =>
-            {
-                var proxy = new ProxyGenerator().CreateClassProxy<UserControlsService>(
-                    new LogInterceptor()
-                );
-                // 暂时不设回调，等 PluginService 创建后再设置
-                proxy.InitializeDependencies(
-                    sp.GetRequiredService<YF_Manager_Log>(),
-                    null! // 回调稍后由 MainWindowViewModel 注入
-                );
-                return proxy;
-            });
+            // PluginCatalog：无 UI 的插件元数据扫描
+            services.AddSingleton(sp => new PluginCatalog(
+                sp.GetRequiredService<YF_Manager_Log>()));
 
-            // PluginService：依赖 YF_Manager_Log + YF_Messenger + UserControlsService
+            // PluginService：只依赖元数据目录，不依赖 UserControl/Grid
             services.AddSingleton(sp => new PluginService(
                 sp.GetRequiredService<YF_Manager_Log>(),
                 sp.GetRequiredService<YF_Messenger>(),
-                sp.GetRequiredService<UserControlsService>()
+                sp.GetRequiredService<PluginCatalog>()
+            ));
+
+            // WPF 插件视图工厂：只有 View 层使用，负责创建 UserControl
+            services.AddSingleton(sp => new WpfPluginViewFactory(
+                sp.GetRequiredService<YF_Manager_Log>(),
+                (pluginId, evt) => sp.GetRequiredService<PluginService>()
+                    .HandlePluginCallback(pluginId, evt)
             ));
 
             // HotkeyService：AOP 代理
@@ -390,8 +389,10 @@ namespace YFrame
                 new ProxyGenerator().CreateClassProxy<TrayIconService>(new LogInterceptor())
             );
 
-            // ToolboxService：工具箱工具注册表（普通单例，无 AOP 需求）
-            services.AddSingleton<ToolboxService>();
+            // WPF 工具箱视图工厂：只有 View 层使用；ViewModel 只依赖 IToolboxCatalog
+            services.AddSingleton<WpfToolboxViewFactory>();
+            services.AddSingleton<IToolboxCatalog>(
+                sp => sp.GetRequiredService<WpfToolboxViewFactory>());
 
             // UI 服务：隔离 Application.Current、Window 和 MessageBox，便于 ViewModel 测试
             services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
@@ -404,15 +405,11 @@ namespace YFrame
                 // 解析所有子服务
                 var logService = sp.GetRequiredService<LogService>();
                 var pluginService = sp.GetRequiredService<PluginService>();
-                var userControlsService = sp.GetRequiredService<UserControlsService>();
+                var pluginCatalog = sp.GetRequiredService<PluginCatalog>();
                 var hotkeyService = sp.GetRequiredService<HotkeyService>();
                 var trayIconService = sp.GetRequiredService<TrayIconService>();
                 var messenger = sp.GetRequiredService<YF_Messenger>();
                 var fileHelper = sp.GetRequiredService<YF_FileHelper>();
-
-                // 设置 UserControlsService 的回调（将其转发到 PluginService）
-                userControlsService.OnPluginCallback = (pluginId, evt) =>
-                    pluginService.HandlePluginCallback(pluginId, evt);
 
                 // 创建 MainWindowViewModel 的 AOP 代理
                 var proxy = new ProxyGenerator().CreateClassProxy<MainWindowViewModel>(
@@ -424,12 +421,12 @@ namespace YFrame
                     sp.GetRequiredService<YF_Manager_Log>(),
                     logService,
                     pluginService,
-                    userControlsService,
+                    pluginCatalog,
                     hotkeyService,
                     trayIconService,
                     messenger,
                     fileHelper,
-                    sp.GetRequiredService<ToolboxService>(),
+                    sp.GetRequiredService<IToolboxCatalog>(),
                     sp.GetRequiredService<IUiDispatcher>(),
                     sp.GetRequiredService<IWindowService>()
                 );
@@ -443,7 +440,16 @@ namespace YFrame
                 var vm = sp.GetRequiredService<MainWindowViewModel>();
                 var hotkeyService = sp.GetRequiredService<HotkeyService>();
                 var trayIconService = sp.GetRequiredService<TrayIconService>();
-                return new MainWindow(vm, hotkeyService, trayIconService);
+                var pluginService = sp.GetRequiredService<PluginService>();
+                var pluginViewFactory = sp.GetRequiredService<WpfPluginViewFactory>();
+                var toolboxService = sp.GetRequiredService<WpfToolboxViewFactory>();
+                return new MainWindow(
+                    vm,
+                    hotkeyService,
+                    trayIconService,
+                    pluginService,
+                    pluginViewFactory,
+                    toolboxService);
             });
         }
 

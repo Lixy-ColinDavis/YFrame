@@ -1,5 +1,6 @@
 using System.Windows;
 using YFrame.Service.Abstractions;
+using YFrame.View;
 
 namespace YFrame.Service;
 
@@ -47,6 +48,20 @@ public sealed class WpfWindowService : IWindowService
     public void ShowDialog(Window window)
     {
         window.Owner = Application.Current.MainWindow;
+        window.ShowDialog();
+    }
+
+    /// <summary>显示关于窗口。</summary>
+    public void ShowAboutDialog()
+    {
+        var window = new AboutWindow { Owner = Application.Current.MainWindow };
+        window.ShowDialog();
+    }
+
+    /// <summary>显示插件管理器窗口。</summary>
+    public void ShowPluginManagerDialog()
+    {
+        var window = new PluginManagerWindow { Owner = Application.Current.MainWindow };
         window.ShowDialog();
     }
 
