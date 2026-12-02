@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using YF_Manager;
 
 namespace YFrame.ViewModel.Toolbox
@@ -129,6 +130,11 @@ namespace YFrame.ViewModel.Toolbox
         public ICommand StartPickCommand { get; }
 
         /// <summary>
+        /// 加载本地图片命令
+        /// </summary>
+        public ICommand LoadImageCommand { get; }
+
+        /// <summary>
         /// 复制当前 HEX 色值命令
         /// </summary>
         public ICommand CopyHexCommand { get; }
@@ -146,6 +152,7 @@ namespace YFrame.ViewModel.Toolbox
         public ColorPickerToolViewModel()
         {
             StartPickCommand = new YF_RelayCommand(StartPick, () => !IsPicking);
+            LoadImageCommand = new YF_RelayCommand(LoadImageFromDialog, () => !IsPicking);
             CopyHexCommand = new YF_RelayCommand(() => CopyToClipboard(HexText));
             CopyRgbCommand = new YF_RelayCommand(() => CopyToClipboard(RgbText));
             ClearHistoryCommand = new YF_RelayCommand(() => History.Clear());
@@ -228,7 +235,79 @@ namespace YFrame.ViewModel.Toolbox
             Snapshot = image;
             _pixels = pixels;
             _stride = stride;
+            _mouseX = 0;
+            _mouseY = 0;
             OnPropertyChanged(nameof(IsSnapshotVisible));
+            OnPropertyChanged(nameof(PositionText));
+        }
+
+        /// <summary>
+        /// 打开文件对话框并加载图片到取色画布。
+        /// </summary>
+        private void LoadImageFromDialog()
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = GetLanguageString("key_Toolbox_LoadImageDialogTitle", "选择要取色的图片"),
+                Filter = GetLanguageString("key_Toolbox_ImageFilter",
+                    "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|所有文件|*.*"),
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog() == true)
+                LoadImage(dialog.FileName);
+        }
+
+        /// <summary>
+        /// 从本地文件加载图片，转换为 BGRA32 像素后复用现有取色逻辑。
+        /// </summary>
+        /// <param name="path">图片文件完整路径</param>
+        public void LoadImage(string path)
+        {
+            try
+            {
+                // OnLoad 会立即读取文件，避免 BitmapImage 延迟加载导致文件被占用
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.UriSource = new Uri(path, UriKind.Absolute);
+                image.EndInit();
+                image.Freeze();
+
+                // 统一转换为 BGRA32，保证像素字节顺序与屏幕截图路径一致
+                var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+                bgra.Freeze();
+
+                int stride = bgra.PixelWidth * 4;
+                var pixels = new byte[stride * bgra.PixelHeight];
+                bgra.CopyPixels(pixels, stride, 0);
+
+                SetSnapshot(bgra, pixels, stride);
+                YF_Manager_Main.logger?.LogInfo(
+                    $"加载取色图片: {path} ({bgra.PixelWidth}×{bgra.PixelHeight})");
+            }
+            catch (Exception ex)
+            {
+                YF_Manager_Main.logger?.ErrorInfo("ColorPickerTool", "加载图片失败 " + ex.Message);
+                MessageBox.Show(
+                    string.Format(
+                        GetLanguageString("key_Toolbox_LoadImageFailed", "加载图片失败：{0}"),
+                        ex.Message),
+                    "取色器",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>
+        /// 读取语言资源，缺失时回退到指定文本。
+        /// </summary>
+        /// <param name="key">资源键</param>
+        /// <param name="fallback">缺失时的回退文本</param>
+        private static string GetLanguageString(string key, string fallback)
+        {
+            return Application.Current?.TryFindResource(key) as string ?? fallback;
         }
 
         /// <summary>
