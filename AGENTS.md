@@ -140,7 +140,7 @@ PluginCatalog.Scan()
   → 扫描 plugins/*/YF_*.dll
   → 过滤 YF_Manager.dll
   → Assembly.LoadFrom
-  → 读取 I_YF_Detail 元数据（只建 ViewModel，不建 UserControl）
+  → 读取 I_YF_Detail 元数据（当前会创建轻量 ViewModel，不创建 UserControl）
   → 用户点击插件
   → PluginService.ShowPlugin(id)
   → PluginActivated 事件
@@ -243,7 +243,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 |---|---|
 | `LogService` | 500 行日志缓冲、追加/清空、日志面板 |
 | `PluginService` | 插件激活、命令转发、热键路由、脚本命令、回调；不持有控件 |
-| `PluginCatalog` | 扫描插件目录、读取插件元数据；不创建 UserControl |
+| `PluginCatalog` | 扫描插件目录、创建轻量 ViewModel 读取 I_YF_Detail；不创建 UserControl |
 | `WpfPluginViewFactory` | View 层插件视图工厂，按约定创建 MainControl |
 | `PluginManagerService` | 连接插件服务器、拉取列表、下载/解压 |
 | `IUiDispatcher` / `IWindowService` / `IDialogService` | 隔离 UI 线程、窗口和对话框，便于 ViewModel 测试 |

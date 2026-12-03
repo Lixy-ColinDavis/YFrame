@@ -197,7 +197,7 @@ YFrame 工具集，个人项目展示
 │ YF_Manager：I_YF_Detail · I_YF_Command · 日志 · 工具类       │
 ├─────────────────────────────────────────────────────────────┤
 │ Plugin Runtime                                              │
-│ 反射扫描 plugins/ → Assembly.LoadFrom → 懒加载实例           │
+│ 反射扫描 plugins/ → Assembly.LoadFrom → 创建 VM 读取元数据 │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -244,11 +244,17 @@ YFrame 工具集，个人项目展示
 
 1. 扫描 `plugins/*/YF_*.dll`，过滤 `YF_Manager.dll`；
 2. 使用 `Assembly.LoadFrom` 加载程序集；
-3. 读取 `I_YF_Detail` 元数据，但暂不实例化 ViewModel；
-4. 用户点击插件后，再创建 ViewModel 和 `MainControl`；
+3. 读取 `I_YF_Detail` 元数据：当前实现会创建一个轻量 ViewModel 读取 ID/名称，但不会创建 `MainControl`；
+4. 用户点击插件后，再创建用于显示的 ViewModel 和 `MainControl`；
 5. 绑定 `DataContext`，加入插件显示区。
 
-这种“元数据预扫描 + 实例懒加载”的方式降低了启动时的程序集加载和 UI 构造开销，也让单个插件损坏不会阻断整个 Shell。
+当前是“程序集预扫描 + View 懒创建”，不是完全懒加载：
+
+- 扫描阶段：加载程序集，并创建一个轻量 ViewModel 读取 `I_YF_Detail`；
+- 点击插件：创建 `MainControl` 并绑定 DataContext；
+- 因此避免的是 `MainControl`/UI 构造开销，ViewModel 构造仍然发生。
+
+> 如果要做到“扫描阶段完全不实例化 ViewModel”，需要增加程序集级元数据特性或 `plugin.json` 元数据；当前版本尚未实现。
 
 ### 4.2 DI / AOP / Mediator
 
