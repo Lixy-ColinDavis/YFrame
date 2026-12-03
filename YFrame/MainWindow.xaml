@@ -161,13 +161,8 @@
                         </StackPanel>
 
                         <!-- 拖拽区域（避开右侧按钮） -->
-                        <Border Name="Title_Border" Background="Transparent" Margin="0,0,132,0">
-                            <Border.InputBindings>
-                                <MouseBinding MouseAction="LeftClick"
-                                              Command="{Binding Title_Move_Command}"
-                                              CommandParameter="{Binding ElementName=Title_Border}"/>
-                            </Border.InputBindings>
-                        </Border>
+                        <Border Name="Title_Border" Background="Transparent" Margin="0,0,132,0"
+                                MouseLeftButtonDown="Title_Border_MouseLeftButtonDown"/>
 
                         <!-- 窗口控制按钮：禁用悬停提示，避免浮层遮住按钮边缘 -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
@@ -183,7 +178,7 @@
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Text" Value="▢"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                                                <DataTrigger Binding="{Binding Shell.IsFullScreen}" Value="True">
                                                     <Setter Property="Text" Value="❐"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -263,7 +258,7 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource key_CpuLabel}" FontSize="11.5"
                                                Foreground="{DynamicResource SubtleTextBrush}"/>
-                                    <TextBlock Text="{Binding Txt_Cpu, Mode=OneWay}"
+                                    <TextBlock Text="{Binding StatusBar.Txt_Cpu, Mode=OneWay}"
                                                FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5"
                                                Foreground="{DynamicResource TextBrush}" Margin="6,0,0,0"/>
                                 </StackPanel>
@@ -273,7 +268,7 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource key_MemoryLabel}" FontSize="11.5"
                                                Foreground="{DynamicResource SubtleTextBrush}"/>
-                                    <TextBlock Text="{Binding Txt_Memory, Mode=OneWay}"
+                                    <TextBlock Text="{Binding StatusBar.Txt_Memory, Mode=OneWay}"
                                                FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5"
                                                Foreground="{DynamicResource TextBrush}" Margin="6,0,0,0"/>
                                 </StackPanel>
@@ -285,7 +280,7 @@
                                                Foreground="{DynamicResource SubtleTextBrush}"/>
                                     <TextBlock FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5"
                                                Foreground="{DynamicResource TextBrush}" Margin="6,0,0,0">
-                                        <Run Text="{Binding lsPlugins.Count, Mode=OneWay}"/>
+                                        <Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}"/>
                                         <Run Text="{DynamicResource key_LoadedPlugins}"/>
                                     </TextBlock>
                                 </StackPanel>
@@ -294,7 +289,7 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource key_HotkeyStatusLabel}" FontSize="11.5"
                                                Foreground="{DynamicResource SubtleTextBrush}"/>
-                                    <TextBlock Text="{Binding HotkeyStatusText, Mode=OneWay}" FontSize="11.5"
+                                    <TextBlock Text="{Binding Shell.HotkeyStatusText, Mode=OneWay}" FontSize="11.5"
                                                Foreground="{DynamicResource TextBrush}" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Border>
@@ -334,7 +329,7 @@
                                                 <Style TargetType="Ellipse">
                                                     <Setter Property="Fill" Value="{DynamicResource SubtleTextBrush}"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsHotkeyEnabled}" Value="True">
+                                                        <DataTrigger Binding="{Binding Shell.IsHotkeyEnabled}" Value="True">
                                                             <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -357,8 +352,8 @@
                                 <ComboBox IsEditable="False"
                                           IsTextSearchEnabled="False"
                                           PreviewMouseLeftButtonDown="ScreenScaleComboBox_PreviewMouseLeftButtonDown"
-                                          ItemsSource="{Binding ScreenScaleOptions}"
-                                          SelectedItem="{Binding ScreenScaleText, Mode=TwoWay}"
+                                          ItemsSource="{Binding Shell.ScreenScaleOptions}"
+                                          SelectedItem="{Binding Shell.ScreenScaleText, Mode=TwoWay}"
                                           Width="76" Height="30" FontSize="12"
                                           VerticalAlignment="Center"
                                           ToolTip="{DynamicResource key_ScreenScaleTooltip}"/>
@@ -374,7 +369,7 @@
                             Background="{DynamicResource MenuBarBrush}"
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,1,0"
-                            Visibility="{Binding LeftVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                            Visibility="{Binding Shell.LeftVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="26"/>
@@ -395,7 +390,7 @@
                                         <Border.Style>
                                             <Style TargetType="Border" BasedOn="{StaticResource RailTab}">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="0">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
                                                         <Setter Property="Background"
                                                                 Value="{DynamicResource AccentSoftBrush}"/>
                                                     </DataTrigger>
@@ -425,7 +420,7 @@
                                         <Border.Style>
                                             <Style TargetType="Border" BasedOn="{StaticResource RailTab}">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="1">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="1">
                                                         <Setter Property="Background"
                                                                 Value="{DynamicResource AccentSoftBrush}"/>
                                                     </DataTrigger>
@@ -455,7 +450,7 @@
                                         <Border.Style>
                                             <Style TargetType="Border" BasedOn="{StaticResource RailTab}">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="2">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
                                                         <Setter Property="Background"
                                                                 Value="{DynamicResource AccentSoftBrush}"/>
                                                     </DataTrigger>
@@ -489,7 +484,7 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="0">
+                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -501,7 +496,7 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="1">
+                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="1">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -513,7 +508,7 @@
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="2">
+                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -526,14 +521,14 @@
                                                 <Style TargetType="Border" BasedOn="{StaticResource BadgeBorder}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="0">
+                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
                                             <TextBlock Style="{StaticResource MonoText}" FontSize="10">
-                                                <Run Text="{Binding lsPlugins.Count, Mode=OneWay}"/>
+                                                <Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}"/>
                                             </TextBlock>
                                         </Border>
                                         <Border HorizontalAlignment="Right">
@@ -541,7 +536,7 @@
                                                 <Style TargetType="Border" BasedOn="{StaticResource BadgeBorder}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="2">
+                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
                                                             <Setter Property="Visibility" Value="Visible"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -564,7 +559,7 @@
                                         <TextBlock FontFamily="{DynamicResource MonoFontFamily}"
                                                    FontSize="10" Foreground="{DynamicResource SubtleTextBrush}"
                                                    Margin="4,0,0,0">
-                                            <Run Text="{Binding lsPlugins.Count, Mode=OneWay}"/>
+                                            <Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}"/>
                                         </TextBlock>
                                     </StackPanel>
                                 </Border>
@@ -576,13 +571,13 @@
                                         <Grid.Style>
                                             <Style TargetType="Grid">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="0">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
                                                         <Setter Property="Visibility" Value="Visible"/>
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="1">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="1">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="2">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -590,8 +585,8 @@
                                         </Grid.Style>
                                         <ListBox Style="{StaticResource VsPluginListBox}"
                                                  ItemContainerStyle="{StaticResource VsPluginListItem}"
-                                                 ItemsSource="{Binding lsPlugins}"
-                                                 SelectedItem="{Binding SelectedPlugin, Mode=TwoWay}"
+                                                 ItemsSource="{Binding PluginList.Plugins}"
+                                                 SelectedItem="{Binding PluginList.SelectedPlugin, Mode=TwoWay}"
                                                  Margin="0,6,0,6"/>
                                     </Grid>
 
@@ -600,13 +595,13 @@
                                         <Grid.Style>
                                             <Style TargetType="Grid">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="0">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="1">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="1">
                                                         <Setter Property="Visibility" Value="Visible"/>
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="2">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -614,8 +609,8 @@
                                         </Grid.Style>
                                         <ListBox Style="{StaticResource VsPluginListBox}"
                                                  ItemContainerStyle="{StaticResource VsToolboxListItem}"
-                                                 ItemsSource="{Binding Tools}"
-                                                 SelectedItem="{Binding SelectedTool, Mode=TwoWay}"
+                                                 ItemsSource="{Binding Toolbox.Tools}"
+                                                 SelectedItem="{Binding Toolbox.SelectedTool, Mode=TwoWay}"
                                                  Margin="0,6,0,6">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
@@ -639,7 +634,7 @@
                                             <Style TargetType="Grid">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ActiveLeftPanel}" Value="2">
+                                                    <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
                                                         <Setter Property="Visibility" Value="Visible"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -702,31 +697,31 @@
                     <!-- 主工作区 -->
                     <Grid x:Name="DynamicContentHost" Grid.Row="1" Grid.Column="1"
                           Background="{DynamicResource BackgroundBrush}">
-                        <ContentControl Content="{Binding Grid_Show_Array}" Margin="14,4,14,14">
+                        <ContentControl x:Name="PluginHost" Margin="14,4,14,14">
                             <ContentControl.Style>
                                 <Style TargetType="ContentControl">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsToolActive}" Value="True">
+                                        <DataTrigger Binding="{Binding Toolbox.IsToolActive}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsWorkflowActive}" Value="True">
+                                        <DataTrigger Binding="{Binding Shell.IsWorkflowActive}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </ContentControl.Style>
                         </ContentControl>
-                        <ContentControl Content="{Binding ActiveToolView}" Margin="14,4,14,4">
+                        <ContentControl x:Name="ToolboxHost" Margin="14,4,14,4">
                             <ContentControl.Style>
                                 <Style TargetType="ContentControl">
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsToolActive}" Value="True">
+                                        <DataTrigger Binding="{Binding Toolbox.IsToolActive}" Value="True">
                                             <Setter Property="Visibility" Value="Visible"/>
                                         </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsToolActive}" Value="False">
+                                        <DataTrigger Binding="{Binding Toolbox.IsToolActive}" Value="False">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsWorkflowActive}" Value="True">
+                                        <DataTrigger Binding="{Binding Shell.IsWorkflowActive}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -742,7 +737,7 @@
                                 <Style TargetType="{x:Type uc:WorkflowBoard}">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding DataContext.IsWorkflowActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                        <DataTrigger Binding="{Binding DataContext.Shell.IsWorkflowActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                             <Setter Property="Visibility" Value="Visible"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -758,9 +753,9 @@
                                     <Style.Triggers>
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding SelectedPlugin}" Value="{x:Null}"/>
-                                                <Condition Binding="{Binding IsToolActive}" Value="False"/>
-                                                <Condition Binding="{Binding IsWorkflowActive}" Value="False"/>
+                                                <Condition Binding="{Binding PluginList.SelectedPlugin}" Value="{x:Null}"/>
+                                                <Condition Binding="{Binding Toolbox.IsToolActive}" Value="False"/>
+                                                <Condition Binding="{Binding Shell.IsWorkflowActive}" Value="False"/>
                                             </MultiDataTrigger.Conditions>
                                             <Setter Property="Visibility" Value="Visible"/>
                                         </MultiDataTrigger>
@@ -827,7 +822,7 @@
                                                 </Grid>
                                                 <ScrollViewer x:Name="HomeCard0Expanded" Visibility="Visible" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="26,24,26,24">
                                                     <StackPanel>
-<TextBlock Text="{DynamicResource key_HomeEyebrow}" FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeHeadline}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" MaxWidth="560" HorizontalAlignment="Left" Margin="0,12,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><!-- 特性标签 --><StackPanel Orientation="Horizontal" Margin="0,18,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock Text="{DynamicResource key_HomeTagLocal}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" /></Border><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock Text="{DynamicResource key_HomeTagTask}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" /></Border><Border Style="{StaticResource BadgeBorder}"><TextBlock Text="{DynamicResource key_HomeTagHotkey}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" /></Border></StackPanel><Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,22,0,16" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><!-- 运行事实 --><StackPanel Orientation="Horizontal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock FontFamily="{DynamicResource MonoFontFamily}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}"><Run Text="{Binding lsPlugins.Count, Mode=OneWay}" /><Run Text="{DynamicResource key_HomeFactPluginsSuffix}" /></TextBlock><Border Width="1" Height="10" Margin="10,0" Background="{DynamicResource BorderBrush}" /><TextBlock Text="{DynamicResource key_HomeFactLocal}" FontFamily="{DynamicResource MonoFontFamily}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><Border Width="1" Height="10" Margin="10,0" Background="{DynamicResource BorderBrush}" /><TextBlock Text="{DynamicResource key_HotkeyStatusLabel}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding HotkeyStatusText, Mode=OneWay}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /></StackPanel>
+<TextBlock Text="{DynamicResource key_HomeEyebrow}" FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeHeadline}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" MaxWidth="560" HorizontalAlignment="Left" Margin="0,12,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><!-- 特性标签 --><StackPanel Orientation="Horizontal" Margin="0,18,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock Text="{DynamicResource key_HomeTagLocal}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" /></Border><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock Text="{DynamicResource key_HomeTagTask}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" /></Border><Border Style="{StaticResource BadgeBorder}"><TextBlock Text="{DynamicResource key_HomeTagHotkey}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" /></Border></StackPanel><Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,22,0,16" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><!-- 运行事实 --><StackPanel Orientation="Horizontal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock FontFamily="{DynamicResource MonoFontFamily}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}"><Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}" /><Run Text="{DynamicResource key_HomeFactPluginsSuffix}" /></TextBlock><Border Width="1" Height="10" Margin="10,0" Background="{DynamicResource BorderBrush}" /><TextBlock Text="{DynamicResource key_HomeFactLocal}" FontFamily="{DynamicResource MonoFontFamily}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><Border Width="1" Height="10" Margin="10,0" Background="{DynamicResource BorderBrush}" /><TextBlock Text="{DynamicResource key_HotkeyStatusLabel}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding Shell.HotkeyStatusText, Mode=OneWay}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /></StackPanel>
                                                     </StackPanel>
                                                 </ScrollViewer>
                                             </Grid>
@@ -863,7 +858,7 @@
                                                 </Grid>
                                                 <ScrollViewer x:Name="HomeCard1Expanded" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="26,24,26,24">
                                                     <StackPanel>
-<TextBlock Text="VERIFY. THEN LOAD." FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePluginsHeadline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePluginsDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><ScrollViewer MaxHeight="300" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><ItemsControl ItemsSource="{Binding lsPlugins}"><ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,6"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><Border Width="26" Height="26" CornerRadius="7" Background="{Binding IconBrush}"><TextBlock Text="{Binding IconText}" Foreground="White" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border><StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><TextBlock Text="{Binding ID}" FontFamily="{DynamicResource MonoFontFamily}" FontSize="9.5" Foreground="{DynamicResource SubtleTextBrush}" /></StackPanel><StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,5,0" /><TextBlock Text="{DynamicResource key_LoadedPlugins}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /></StackPanel></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+<TextBlock Text="VERIFY. THEN LOAD." FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePluginsHeadline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePluginsDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><ScrollViewer MaxHeight="300" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><ItemsControl ItemsSource="{Binding PluginList.Plugins}"><ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,6"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><Border Width="26" Height="26" CornerRadius="7" Background="{Binding IconBrush}"><TextBlock Text="{Binding IconText}" Foreground="White" FontSize="9.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border><StackPanel Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"><TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" /><TextBlock Text="{Binding ID}" FontFamily="{DynamicResource MonoFontFamily}" FontSize="9.5" Foreground="{DynamicResource SubtleTextBrush}" /></StackPanel><StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,5,0" /><TextBlock Text="{DynamicResource key_LoadedPlugins}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /></StackPanel></Grid></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
                                                     </StackPanel>
                                                 </ScrollViewer>
                                             </Grid>
@@ -899,7 +894,7 @@
                                                 </Grid>
                                                 <ScrollViewer x:Name="HomeCard2Expanded" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="26,24,26,24">
                                                     <StackPanel>
-<TextBlock Text="BASELINE FIRST. WORK NEXT." FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePerfHeadline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePerfDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><Grid Margin="0,22,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Border Grid.Column="0" Background="{DynamicResource PanelAltBrush}" CornerRadius="9" Padding="14"><StackPanel><TextBlock Text="CPU" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding Txt_Cpu}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" /></StackPanel></Border><Border Grid.Column="2" Background="{DynamicResource PanelAltBrush}" CornerRadius="9" Padding="14"><StackPanel><TextBlock Text="{DynamicResource key_Memory}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding Txt_Memory}" FontSize="16" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" /></StackPanel></Border><Border Grid.Column="4" Background="{DynamicResource PanelAltBrush}" CornerRadius="9" Padding="14"><StackPanel><TextBlock Text="{DynamicResource key_HotkeyMonitor}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding HotkeyStatusText}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0" /></StackPanel></Border></Grid>
+<TextBlock Text="BASELINE FIRST. WORK NEXT." FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePerfHeadline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomePerfDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><Grid Margin="0,22,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Border Grid.Column="0" Background="{DynamicResource PanelAltBrush}" CornerRadius="9" Padding="14"><StackPanel><TextBlock Text="CPU" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding StatusBar.Txt_Cpu}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" /></StackPanel></Border><Border Grid.Column="2" Background="{DynamicResource PanelAltBrush}" CornerRadius="9" Padding="14"><StackPanel><TextBlock Text="{DynamicResource key_Memory}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding StatusBar.Txt_Memory}" FontSize="16" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" /></StackPanel></Border><Border Grid.Column="4" Background="{DynamicResource PanelAltBrush}" CornerRadius="9" Padding="14"><StackPanel><TextBlock Text="{DynamicResource key_HotkeyMonitor}" FontSize="10.5" Foreground="{DynamicResource SubtleTextBrush}" /><TextBlock Text="{Binding Shell.HotkeyStatusText}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" Margin="0,4,0,0" /></StackPanel></Border></Grid>
                                                     </StackPanel>
                                                 </ScrollViewer>
                                             </Grid>
@@ -934,7 +929,7 @@
                                                     </Border>                                    </Grid>
                                                 <ScrollViewer x:Name="HomeCard3Expanded" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="26,24,26,24">
                                                     <StackPanel>
-<TextBlock Text="ALL SET. YOUR MOVE." FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeReadyHeadline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeReadyDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><StackPanel Orientation="Horizontal" Margin="0,24,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock FontSize="11" Foreground="{DynamicResource TextBrush}"><Run Text="{Binding lsPlugins.Count, Mode=OneWay}" /><Run Text="{DynamicResource key_HomeFactPluginsSuffix}" /></TextBlock></Border><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock Text="{DynamicResource key_HomeFactLocal}" FontSize="11" Foreground="{DynamicResource TextBrush}" /></Border><Border Style="{StaticResource BadgeBorder}"><TextBlock Text="{DynamicResource key_HotkeyStatusLabel}" FontSize="11" Foreground="{DynamicResource TextBrush}" /></Border></StackPanel>
+<TextBlock Text="ALL SET. YOUR MOVE." FontFamily="{DynamicResource MonoFontFamily}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeReadyHeadline}" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><TextBlock Text="{DynamicResource key_HomeReadyDesc}" FontSize="12.5" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" LineHeight="21" Margin="0,10,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" /><StackPanel Orientation="Horizontal" Margin="0,24,0,0" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock FontSize="11" Foreground="{DynamicResource TextBrush}"><Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}" /><Run Text="{DynamicResource key_HomeFactPluginsSuffix}" /></TextBlock></Border><Border Style="{StaticResource BadgeBorder}" Margin="0,0,8,0"><TextBlock Text="{DynamicResource key_HomeFactLocal}" FontSize="11" Foreground="{DynamicResource TextBrush}" /></Border><Border Style="{StaticResource BadgeBorder}"><TextBlock Text="{DynamicResource key_HotkeyStatusLabel}" FontSize="11" Foreground="{DynamicResource TextBrush}" /></Border></StackPanel>
                                                     </StackPanel>
                                                 </ScrollViewer>
                                             </Grid>
@@ -950,7 +945,7 @@
                     <Border Grid.Column="2" Width="300" Grid.Row="1"
                             Background="{DynamicResource MenuBarBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
-                            Visibility="{Binding RightVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                            Visibility="{Binding Shell.RightVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="1.45*"/>
@@ -983,7 +978,7 @@
                                     </Grid>
                                     </Border>
                                     <TextBox Style="{StaticResource LogTextBox}"
-                                             Text="{Binding LogText}"
+                                             Text="{Binding StatusBar.LogText}"
                                              IsReadOnly="True" Focusable="False"/>
                                 </DockPanel>
                             </Border>
@@ -1001,7 +996,7 @@
                                         <TextBlock Text="{DynamicResource key_Performance monitor}"
                                                    Style="{StaticResource SectionTitle}"/>
                                     </Border>
-                                    <ContentControl Content="{Binding Performance_Monitor_View}"
+                                    <ContentControl x:Name="PerformanceHost"
                                                     Margin="6"/>
                                 </DockPanel>
                             </Border>

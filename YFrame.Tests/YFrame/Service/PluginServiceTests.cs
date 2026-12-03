@@ -1,10 +1,12 @@
-using System.Windows.Controls;
 using YF_Manager;
+using YFrame.Model;
+using YFrame.Service;
 
 namespace YFrame.Tests.YFrame.Service
 {
     /// <summary>
-    /// PluginService 单元测试
+    /// PluginService 单元测试：
+    /// 新架构只测试插件元数据、命令路由和事件，不再创建 WPF 控件。
     /// </summary>
     public class PluginServiceTests
     {
@@ -12,404 +14,309 @@ namespace YFrame.Tests.YFrame.Service
 
         private readonly YF_Manager_Log _logger;
         private readonly YF_Messenger _messenger;
-        private readonly TestUserControlsService _ucService;
+        private readonly PluginCatalog _catalog;
 
         public PluginServiceTests()
         {
             _logger = new YF_Manager_Log("PluginService测试", "Test", new YF_FileHelper());
             _messenger = new YF_Messenger();
-            _ucService = new TestUserControlsService();
+            _catalog = new PluginCatalog(_logger);
         }
 
-        /// <summary>
-        /// 测试用 UserControlsService 子类，跳过磁盘访问，由测试代码直接控制 DctControls
-        /// </summary>
-        private class TestUserControlsService : UserControlsService
+        /// <summary>创建插件服务。</summary>
+        private PluginService CreateService()
+            => new(_logger, _messenger, _catalog);
+
+        /// <summary>向目录添加一个插件描述。</summary>
+        private static PluginDescriptor AddPlugin(PluginCatalog catalog, string id, string name)
         {
-            public override void ShowUserControl(string plugin_Id)
+            var descriptor = new PluginDescriptor
             {
-                // 测试不访问磁盘，由外部测试代码预先填充 DctControls
-            }
+                Id = id,
+                Name = name,
+                AssemblyPath = id + ".dll"
+            };
+            catalog.Plugins[id] = descriptor;
+            return descriptor;
         }
 
-        /// <summary>
-        /// WPF UI 元素（Grid/UserControl）需要在 STA 线程中创建
-        /// </summary>
-        private static void RunOnSta(Action action)
+        /// <summary>创建 Mock 命令处理器，记录接收到的命令。</summary>
+        private static I_YF_Command CreateMockCommand(out List<string> receivedCommands)
         {
-            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-            {
-                action();
-                return;
-            }
-
-            Exception? capturedException = null;
-            var thread = new Thread(() =>
-            {
-                try { action(); }
-                catch (Exception ex) { capturedException = ex; }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-
-            if (capturedException != null)
-                throw capturedException;
+            var commands = new List<string>();
+            receivedCommands = commands;
+            return new MockCommand(commands);
         }
 
         #endregion
 
         #region 构造函数测试
 
-        /// <summary>
-        /// 构造函数应注册 PluginShownMessage 消息处理器
-        /// </summary>
+        /// <summary>构造函数应注册 PluginShownMessage。</summary>
         [Fact]
         public void Constructor_RegistersPluginShownMessage()
         {
-            var mockCmd = CreateMockCommand(out _);
+            AddPlugin(_catalog, "YF_TestPlugin", "测试插件");
+            var service = CreateService();
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_TestPlugin"] = CreateCtrlDataModelWithUC("测试插件", mockCmd);
-                var service = CreateServiceWithGrid();
-                _messenger.Send(new PluginShownMessage("YF_TestPlugin"));
-                Assert.NotNull(service.CurrentPlugin);
-            });
+            _messenger.Send(new PluginShownMessage("YF_TestPlugin"));
+
+            Assert.NotNull(service.CurrentPlugin);
+            Assert.Equal("YF_TestPlugin", service.CurrentPlugin!.Id);
         }
 
-        /// <summary>
-        /// 构造函数应注册 HotkeyTriggeredMessage 消息处理器
-        /// </summary>
+        /// <summary>构造函数应注册 HotkeyTriggeredMessage。</summary>
         [Fact]
         public void Constructor_RegistersHotkeyTriggeredMessage()
         {
+            AddPlugin(_catalog, "YF_Clicker", "点击器");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_Clicker");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_Clicker"] = CreateCtrlDataModelWithUC("点击器", mockCmd);
-                _ucService.DctControls["YF_Other"] = CreateCtrlDataModelWithUC("其他", mockCmd);
-                var service = CreateServiceWithGrid();
-                _messenger.Send(new PluginShownMessage("YF_Clicker"));
-                _messenger.Send(new HotkeyTriggeredMessage());
+            _messenger.Send(new HotkeyTriggeredMessage());
 
-                Assert.Contains("Hotkey", receivedCommands);
-            });
+            Assert.Contains("Hotkey", receivedCommands);
         }
 
-        /// <summary>
-        /// 构造函数应注册 ScriptCommandMessage 消息处理器
-        /// </summary>
+        /// <summary>构造函数应注册 ScriptCommandMessage。</summary>
         [Fact]
         public void Constructor_RegistersScriptCommandMessage()
         {
+            AddPlugin(_catalog, "YF_Test", "测试");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_Test");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_Test"] = CreateCtrlDataModelWithUC("测试", mockCmd);
-                var service = CreateServiceWithGrid();
-                _messenger.Send(new PluginShownMessage("YF_Test"));
-                _messenger.Send(new ScriptCommandMessage("New"));
+            _messenger.Send(new ScriptCommandMessage("New"));
 
-                Assert.Contains("New", receivedCommands);
-            });
+            Assert.Contains("New", receivedCommands);
         }
 
         #endregion
 
         #region ShowPlugin 测试
 
-        /// <summary>
-        /// Grid 显示区域未设置时返回 false
-        /// </summary>
+        /// <summary>插件目录按 ID 排序返回元数据。</summary>
         [Fact]
-        public void ShowPlugin_ReturnsFalseWhenGridNotSet()
+        public void PluginCatalog_Ordered_ReturnsPluginsById()
         {
-            var service = new PluginService(_logger, _messenger, _ucService);
+            AddPlugin(_catalog, "YF_Zeta", "Z");
+            AddPlugin(_catalog, "YF_Alpha", "A");
 
-            bool result = service.ShowPlugin("任意插件");
+            var ordered = _catalog.Ordered();
 
-            Assert.False(result);
+            Assert.Equal(new[] { "YF_Alpha", "YF_Zeta" }, ordered.Select(item => item.Id));
         }
 
-        /// <summary>
-        /// 请求的插件在字典中不存在时返回 false
-        /// </summary>
+        /// <summary>插件不存在时返回 false。</summary>
         [Fact]
         public void ShowPlugin_ReturnsFalseWhenPluginNotFound()
         {
-            RunOnSta(() =>
-            {
-                var service = CreateServiceWithGrid();
-                bool result = service.ShowPlugin("不存在的插件");
-                Assert.False(result);
-            });
+            var service = CreateService();
+            Assert.False(service.ShowPlugin("不存在的插件"));
         }
 
-        /// <summary>
-        /// 成功显示插件时返回 true 并设置 CurrentPlugin
-        /// </summary>
+        /// <summary>插件存在时返回 true 并设置 CurrentPlugin。</summary>
         [Fact]
         public void ShowPlugin_ReturnsTrueAndSetsCurrentPlugin()
         {
-            var mockCmd = CreateMockCommand(out _);
+            PluginDescriptor descriptor = AddPlugin(_catalog, "YF_Success", "成功插件");
+            var service = CreateService();
 
-            RunOnSta(() =>
-            {
-                var ctrlData = CreateCtrlDataModelWithUC("成功插件", mockCmd);
-                _ucService.DctControls["YF_Success"] = ctrlData;
-                var service = CreateServiceWithGrid();
-                bool result = service.ShowPlugin("YF_Success");
+            bool result = service.ShowPlugin("YF_Success");
 
-                Assert.True(result);
-                Assert.NotNull(service.CurrentPlugin);
-                Assert.Same(ctrlData, service.CurrentPlugin);
-            });
+            Assert.True(result);
+            Assert.Same(descriptor, service.CurrentPlugin);
         }
 
-        #endregion
-
-        #region SetGridShowArea 测试
-
-        /// <summary>
-        /// 设置 Grid 显示区域后 ShowPlugin 可正常工作
-        /// </summary>
+        /// <summary>激活插件时触发 PluginActivated 事件。</summary>
         [Fact]
-        public void SetGridShowArea_StoresGridReference()
+        public void ShowPlugin_RaisesPluginActivated()
         {
-            var mockCmd = CreateMockCommand(out _);
+            AddPlugin(_catalog, "YF_Event", "事件插件");
+            var service = CreateService();
+            PluginDescriptor? activated = null;
+            service.PluginActivated += descriptor => activated = descriptor;
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_Test"] = CreateCtrlDataModelWithUC("测试", mockCmd);
-                var grid = new Grid();
-                var service = new PluginService(_logger, _messenger, _ucService);
-                service.SetGridShowArea(grid);
+            service.ShowPlugin("YF_Event");
 
-                bool result = service.ShowPlugin("YF_Test");
-                Assert.True(result);
-            });
+            Assert.NotNull(activated);
+            Assert.Equal("YF_Event", activated!.Id);
+        }
+
+        /// <summary>卸载插件时清空当前插件并触发 null 事件。</summary>
+        [Fact]
+        public void UnloadCurrentPlugin_ClearsStateAndRaisesNull()
+        {
+            AddPlugin(_catalog, "YF_Unload", "卸载插件");
+            var service = CreateService();
+            service.ShowPlugin("YF_Unload");
+            service.AttachCommandHandler(CreateMockCommand(out _));
+
+            PluginDescriptor? activated = new PluginDescriptor();
+            service.PluginActivated += descriptor => activated = descriptor;
+            service.UnloadCurrentPlugin();
+
+            Assert.Null(service.CurrentPlugin);
+            Assert.Null(service.CurrentCommandHandler);
+            Assert.Null(activated);
         }
 
         #endregion
 
-        #region SendCommand 测试
+        #region 命令转发
 
-        /// <summary>
-        /// 向当前插件转发命令
-        /// </summary>
+        /// <summary>向当前插件转发命令。</summary>
         [Fact]
         public void SendCommand_ExecutesOnCurrentPlugin()
         {
+            AddPlugin(_catalog, "YF_Target", "目标");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_Target");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_Target"] = CreateCtrlDataModelWithUC("目标", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_Target");
-                service.SendCommand("自定义命令", 12345);
+            service.SendCommand("自定义命令", 12345);
 
-                Assert.Contains("自定义命令", receivedCommands);
-            });
+            Assert.Contains("自定义命令", receivedCommands);
         }
 
-        /// <summary>
-        /// 无激活插件时不抛异常
-        /// </summary>
+        /// <summary>无激活插件时不抛异常。</summary>
         [Fact]
         public void SendCommand_HandlesNullPlugin()
         {
-            var service = new PluginService(_logger, _messenger, _ucService);
-
+            var service = CreateService();
             var exception = Record.Exception(() => service.SendCommand("无目标"));
             Assert.Null(exception);
         }
 
-        /// <summary>
-        /// 插件存在但 CommandHandler 为 null 时不抛异常
-        /// </summary>
+        /// <summary>命令处理器为空时不抛异常。</summary>
         [Fact]
         public void SendCommand_HandlesNullCommandHandler()
         {
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_NoHandler"] = new CtrlDataModel
-                {
-                    Name = "无处理器",
-                    CommandHandler = null!,
-                    userControl = new UserControl()
-                };
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_NoHandler");
+            AddPlugin(_catalog, "YF_NoHandler", "无处理器");
+            var service = CreateService();
+            service.ShowPlugin("YF_NoHandler");
 
-                var exception = Record.Exception(() => service.SendCommand("测试命令"));
-                Assert.Null(exception);
-            });
+            var exception = Record.Exception(() => service.SendCommand("测试命令"));
+            Assert.Null(exception);
         }
 
         #endregion
 
-        #region OnHotkeyPressed 测试
+        #region 热键路由
 
-        /// <summary>
-        /// 无激活插件时热键按下不抛异常
-        /// </summary>
+        /// <summary>无激活插件时热键不抛异常。</summary>
         [Fact]
         public void OnHotkeyPressed_DoesNotThrowWhenNoPlugin()
         {
-            var service = new PluginService(_logger, _messenger, _ucService);
-
+            var service = CreateService();
             var exception = Record.Exception(() => service.OnHotkeyPressed());
             Assert.Null(exception);
         }
 
-        /// <summary>
-        /// 热键按下时向当前插件发送统一 Hotkey 命令
-        /// </summary>
+        /// <summary>热键向当前插件发送统一 Hotkey 命令。</summary>
         [Fact]
         public void OnHotkeyPressed_SendsHotkeyToCurrentPlugin()
         {
+            AddPlugin(_catalog, "YF_ScreenOCRTranslate", "OCR");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_ScreenOCRTranslate");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_ScreenOCRTranslate"] = CreateCtrlDataModelWithUC("OCR", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_ScreenOCRTranslate");
-                service.OnHotkeyPressed();
+            service.OnHotkeyPressed();
 
-                Assert.Contains("Hotkey", receivedCommands);
-            });
+            Assert.Contains("Hotkey", receivedCommands);
         }
 
-        /// <summary>
-        /// 任意插件激活时热键都发送统一 Hotkey 命令，不区分插件
-        /// </summary>
+        /// <summary>任意插件都发送统一 Hotkey 命令，不区分插件。</summary>
         [Fact]
         public void OnHotkeyPressed_DoesNotDistinguishPlugin()
         {
+            AddPlugin(_catalog, "YF_Clicker", "点击器");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_Clicker");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_Clicker"] = CreateCtrlDataModelWithUC("点击器", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_Clicker");
-                service.OnHotkeyPressed();
+            service.OnHotkeyPressed();
 
-                Assert.Contains("Hotkey", receivedCommands);
-            });
-        }
-
-        /// <summary>
-        /// 未知插件激活时热键同样发送 Hotkey 命令
-        /// </summary>
-        [Fact]
-        public void OnHotkeyPressed_SendsHotkeyToOtherPlugins()
-        {
-            var mockCmd = CreateMockCommand(out var receivedCommands);
-
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_OtherPlugin"] = CreateCtrlDataModelWithUC("其他", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_OtherPlugin");
-                service.OnHotkeyPressed();
-
-                Assert.Contains("Hotkey", receivedCommands);
-            });
+            Assert.Contains("Hotkey", receivedCommands);
         }
 
         #endregion
 
-        #region ExecuteScriptCommand 测试
+        #region 脚本操作
 
-        /// <summary>
-        /// 将 New 命令转发到插件
-        /// </summary>
+        /// <summary>New 命令转发到插件。</summary>
         [Fact]
         public void ExecuteScriptCommand_New_ForwardsToPlugin()
         {
+            AddPlugin(_catalog, "YF_KMScript", "脚本");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_KMScript");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_KMScript"] = CreateCtrlDataModelWithUC("脚本", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_KMScript");
-                service.ExecuteScriptCommand("New");
+            service.ExecuteScriptCommand("New");
 
-                Assert.Contains("New", receivedCommands);
-            });
+            Assert.Contains("New", receivedCommands);
         }
 
-        /// <summary>
-        /// 将 Open 命令转发到插件
-        /// </summary>
+        /// <summary>Open 命令转发到插件。</summary>
         [Fact]
         public void ExecuteScriptCommand_Open_ForwardsToPlugin()
         {
+            AddPlugin(_catalog, "YF_KMScript", "脚本");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_KMScript");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_KMScript"] = CreateCtrlDataModelWithUC("脚本", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_KMScript");
-                service.ExecuteScriptCommand("Open");
+            service.ExecuteScriptCommand("Open");
 
-                Assert.Contains("Open", receivedCommands);
-            });
+            Assert.Contains("Open", receivedCommands);
         }
 
-        /// <summary>
-        /// 将 Save 命令转发到插件，不做命令名转换
-        /// </summary>
+        /// <summary>Save 命令转发到插件，不做命令名转换。</summary>
         [Fact]
         public void ExecuteScriptCommand_Save_ForwardsToPlugin()
         {
+            AddPlugin(_catalog, "YF_KMScript", "脚本");
             var mockCmd = CreateMockCommand(out var receivedCommands);
+            var service = CreateService();
+            service.ShowPlugin("YF_KMScript");
+            service.AttachCommandHandler(mockCmd);
 
-            RunOnSta(() =>
-            {
-                _ucService.DctControls["YF_KMScript"] = CreateCtrlDataModelWithUC("脚本", mockCmd);
-                var service = CreateServiceWithGrid();
-                service.ShowPlugin("YF_KMScript");
-                service.ExecuteScriptCommand("Save");
+            service.ExecuteScriptCommand("Save");
 
-                Assert.Contains("Save", receivedCommands);
-            });
+            Assert.Contains("Save", receivedCommands);
         }
 
-        /// <summary>
-        /// 无激活插件时执行脚本命令不抛异常
-        /// </summary>
+        /// <summary>无激活插件时执行脚本命令不抛异常。</summary>
         [Fact]
         public void ExecuteScriptCommand_HandlesNullPlugin()
         {
-            var service = new PluginService(_logger, _messenger, _ucService);
-
+            var service = CreateService();
             var exception = Record.Exception(() => service.ExecuteScriptCommand("New"));
             Assert.Null(exception);
         }
 
         #endregion
 
-        #region HandlePluginCallback 测试
+        #region 插件回调
 
-        /// <summary>
-        /// 处理插件回调消息，将信息发送到 Mediator
-        /// </summary>
+        /// <summary>处理插件回调并把消息发送到 Mediator。</summary>
         [Fact]
         public void HandlePluginCallback_SendsLogMessage()
         {
             string? capturedMessage = null;
             _messenger.Register<LogAppendMessage>(msg => capturedMessage = msg.Text);
-
-            var service = new PluginService(_logger, _messenger, _ucService);
+            var service = CreateService();
 
             var eventArgs = new PluginEventArgs
             {
@@ -430,45 +337,9 @@ namespace YFrame.Tests.YFrame.Service
 
         #endregion
 
-        #region 工具方法
+        #region Mock
 
-        /// <summary>
-        /// 在 STA 线程上创建 PluginService 并设置 Grid
-        /// </summary>
-        private PluginService CreateServiceWithGrid()
-        {
-            var service = new PluginService(_logger, _messenger, _ucService);
-            service.SetGridShowArea(new Grid());
-            return service;
-        }
-
-        /// <summary>
-        /// 创建带 UserControl 的 CtrlDataModel（必须在 STA 线程调用）
-        /// </summary>
-        private static CtrlDataModel CreateCtrlDataModelWithUC(string name, I_YF_Command commandHandler)
-        {
-            return new CtrlDataModel
-            {
-                Name = name,
-                CommandHandler = commandHandler,
-                userControl = new UserControl(),
-            };
-        }
-
-        /// <summary>
-        /// 创建 Mock 命令处理器，捕获所有接收到的命令名
-        /// </summary>
-        private static I_YF_Command CreateMockCommand(out List<string> receivedCommands)
-        {
-            var commands = new List<string>();
-            receivedCommands = commands;
-            return new MockCommand(commands);
-        }
-
-        /// <summary>
-        /// 测试用 Mock 命令处理器，记录所有接收到的命令
-        /// </summary>
-        private class MockCommand : I_YF_Command
+        private sealed class MockCommand : I_YF_Command
         {
             private readonly List<string> _receivedCommands;
 
@@ -477,9 +348,11 @@ namespace YFrame.Tests.YFrame.Service
                 _receivedCommands = receivedCommands;
             }
 
+#pragma warning disable CS0067
             public event EventHandler<PluginEventArgs>? OnPluginCallback;
+#pragma warning restore CS0067
 
-            public void ExecuteCommand(string command, object parameter = null!)
+            public void ExecuteCommand(string command, object? parameter = null)
             {
                 _receivedCommands.Add(command);
             }

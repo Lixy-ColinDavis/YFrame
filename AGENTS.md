@@ -1,6 +1,6 @@
-# YFrame 项目参考（AI 开发速查）
+# YFrame 项目参考（开发速查）
 
-> **用途：** 让新的 AI 会话在不重复通读全部代码的情况下，准确理解 YFrame 的架构、插件契约、构建方式、更新链路和当前约束。
+> **用途：** 不重复通读全部代码的情况下，准确理解 YFrame 的架构、插件契约、构建方式、更新链路和当前约束。
 >
 > **最后更新：** 2026-11-26
 > **产品版本：** 2.1.0
@@ -34,8 +34,10 @@ YFrame 是 **Windows 桌面开发者工具平台**：
 **路径：**
 
 ```text
-C:\Users\Administrator\Desktop\code\C#\YFrame
+<repo-root>
 ```
+
+> 本文中 `<repo-root>` 表示 `YFrame.sln` 所在目录；`<plugins-root>` 表示 10 个插件仓库的父目录。请按本机实际路径替换。
 
 解决方案：
 
@@ -53,13 +55,13 @@ YFrame.sln
 |---|---|---|---|
 | `YFrame` | `YFrame/YFrame.csproj` | WPF App | Shell、主 ViewModel、插件运行时、工具箱、更新检查 |
 | `YF_Manager` | `YF_Manager/YF_Manager.csproj` | Class Library | 插件契约、AOP、配置、Mediator、日志、通用工具 |
-| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 123 个测试 |
+| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 135 个测试 |
 | `YFrame.Installer` | `YFrame.Installer/YFrame.Installer.csproj` | WPF App | 向导式安装器，自包含单文件 |
 | `YFrame.Pack` | `YFrame.Pack/YFrame.Pack.csproj` | WPF App | ZIP 差异、增量包、版本清单 |
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
 | `YFrame.update` | `YFrame.update/YFrame.update.csproj` | WPF App | 自动下载、校验、备份、替换、重启 |
 
-**解决方案不含 10 个插件**；插件位于 `C:\Users\Administrator\Desktop\code\C#\YF_*`，单独构建。
+**解决方案不含 10 个插件**；插件位于 `<plugins-root>\YF_*`，单独构建。
 
 ---
 
@@ -81,7 +83,7 @@ base.OnStartup
   → ApplySavedTheme()
   → UpdateService.CheckAsync()
        ├─ 本地 == 远端 current：继续
-       ├─ 本地 == 远端 pervious：UpdatePromptWindow（增量优先）
+       ├─ 本地 == 远端 previous：UpdatePromptWindow（增量优先）
        ├─ 本地 < current 的其他版本：UpdatePromptWindow（全量）
        ├─ 本地 > current：不提示、不降级
        └─ 网络失败/无可用包：继续
@@ -115,7 +117,7 @@ public interface I_YF_Detail
 public interface I_YF_Command
 {
     void ExecuteCommand(string command, object? parameter = null);
-    event EventHandler<PluginEventArgs> OnPluginCallback;
+    event EventHandler<PluginEventArgs>? OnPluginCallback;
 }
 ```
 
@@ -134,15 +136,17 @@ plugins/
 ### 4.3 加载流程
 
 ```text
-UserControlsService.LoadAndShowUserControl()
+PluginCatalog.Scan()
   → 扫描 plugins/*/YF_*.dll
   → 过滤 YF_Manager.dll
   → Assembly.LoadFrom
-  → 读取 I_YF_Detail 元数据（懒加载）
+  → 读取 I_YF_Detail 元数据（只建 ViewModel，不建 UserControl）
   → 用户点击插件
-  → Activator.CreateInstance ViewModel
-  → 创建 MainControl
-  → 绑定 DataContext
+  → PluginService.ShowPlugin(id)
+  → PluginActivated 事件
+  → MainWindow.PluginHost
+  → WpfPluginViewFactory.Create(id)
+  → 创建 MainControl 并绑定 DataContext
 ```
 
 ### 4.4 回调与命令
@@ -176,6 +180,21 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 不在插件中重复实现日志、配置、文件、ZIP 等通用能力；
 - UI 文案放 `YFrame/Common/Language/zh-CN.xaml` / `en-US.xaml`，使用 `key_*`；
 - 插件设置放 `Config/...`，不要写死用户路径。
+
+### 4.7 插件供应链安全
+
+- HTTPS 清单 `plugins.json` 必须配合 `plugins.json.sig`，客户端只内置公钥；
+- 清单 v2 字段：`schemaVersion`、`keyId`、`id`、`version`、`size`、`sha256`；
+- 签名算法 ECDSA P-256 + SHA-256，域前缀 `YFRAME-PLUGIN-MANIFEST-V1`；
+- 私钥：`SigningKeys\plugins\plugin-manifest-2026-01.private.pem`，只允许签名端使用；
+- 公钥：`YFrame\Service\Security\PluginTrustKeys.cs`，按 `keyId` 选择；
+- 下载 ZIP 后必须校验 size + SHA-256；
+- 只解压到 `plugins/.staging`，拒绝绝对路径、`..`、盘符和符号链接；
+- 旧插件先移到 `.backup`，staging 成功后再替换，失败回滚；
+- 安装记录 `.yframe-plugin.json` 保存入口 DLL 哈希，加载前校验；
+- 无安装记录的旧插件按 legacy 加载并提示重新安装；
+- TCP 插件源没有签名清单，当前拒绝安装；
+- `YF_ZipHelper.ExtractToDirectory` 已标记 `[Obsolete]`，失败改为抛异常，插件安装不得再调用。
 
 ---
 
@@ -223,12 +242,20 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | 服务 | 职责 |
 |---|---|
 | `LogService` | 500 行日志缓冲、追加/清空、日志面板 |
-| `PluginService` | 插件显示、命令转发、热键路由、脚本命令、回调 |
-| `UserControlsService` | 反射扫描/加载/实例化插件、懒加载、卸载 |
+| `PluginService` | 插件激活、命令转发、热键路由、脚本命令、回调；不持有控件 |
+| `PluginCatalog` | 扫描插件目录、读取插件元数据；不创建 UserControl |
+| `WpfPluginViewFactory` | View 层插件视图工厂，按约定创建 MainControl |
 | `PluginManagerService` | 连接插件服务器、拉取列表、下载/解压 |
+| `IUiDispatcher` / `IWindowService` / `IDialogService` | 隔离 UI 线程、窗口和对话框，便于 ViewModel 测试 |
+| `YF_ScreenCaptureCore` | 无 UI 的 BitBlt 虚拟屏幕/区域截图，输出 BGRA 原始像素 |
+| `ScreenSelectionLayer` | 通用 WPF 选区层：遮罩、拖拽矩形、ESC/右键取消、尺寸提示 |
+| `ShellLayoutViewModel` | 抽屉、面板、全屏、缩放、热键状态 |
+| `PluginListViewModel` | 插件列表、选择和重载 |
+| `StatusBarViewModel` | CPU、内存、日志文本 |
+| `ToolboxHostViewModel` | 工具列表、打开和关闭 |
 | `HotkeyService` | Win32 `RegisterHotKey`、WndProc、Ctrl+Y |
 | `TrayIconService` | Shell_NotifyIcon、托盘菜单 |
-| `ToolboxService` | 工具注册表、视图工厂、视图缓存 |
+| `WpfToolboxViewFactory` | View 层工具视图工厂、注册表、视图缓存 |
 | `UpdateService` | 远端版本检查、三天跳过、启动 updater |
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
 | `CloudBaseHardwareService` | 硬件结果通过 RPC 按 `device_name` upsert |
@@ -283,7 +310,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | MD5 校验 | `md5-compare` | 单文件/双文件对比 |
 | 硬件检查 | `hardware-info` | WMI + 音频 + 磁盘测速 + 多显示器 |
 
-工具箱工具通过 `ToolboxService` 注册，视图缓存，关闭不销毁。
+工具箱工具通过 `WpfToolboxViewFactory` 注册，视图缓存，关闭不销毁；工具视图由 MainWindow 的 ToolboxHost 承载。
 
 ---
 
@@ -391,7 +418,7 @@ UpdateBaseUrl=https://yfcos-1256976024.cos.ap-beijing.myqcloud.com/YFrame/update
 `UpdateService.CheckAsync`：
 
 - 本地版本 = `AssemblyVersion.ToString(3)`；
-- 远端 `current_version` / `pervious_version` 及 `current` / `pervious` 包信息；
+- 远端 `current_version` / `previous_version` 及 `current` / `previous` 包信息；
 - 本地 == current：不处理；
 - 本地 == previous：提示，增量优先；
 - 本地 < current 的其他版本：提示，走全量；
@@ -445,7 +472,7 @@ UpdateBaseUrl=https://yfcos-1256976024.cos.ap-beijing.myqcloud.com/YFrame/update
 - 新增/修改写入 `increment.zip`；
 - 最新完整包复制为 `current.zip`；
 - 输出 `YF_Version.json`；
-- `pervious` 拼写必须保持；
+- 更新清单字段统一为 `previous_version` / `previous`，不再兼容旧字段；
 - `updatetime` 格式 `yyyy-MM-dd'T'HH-mm-ss`；
 - 输出目录自动加时间戳，避免覆盖；
 - 配置 `YFrame.Pack.config.json` 保存输出根目录和 URL，输入 ZIP 路径不保存；
@@ -502,7 +529,7 @@ dotnet publish YFrame.Installer/YFrame.Installer.csproj -c Release -p:PublishPro
 ## 12. 构建 / 测试 / 运行
 
 ```powershell
-cd C:\Users\Administrator\Desktop\code\C#\YFrame
+cd <repo-root>
 
 dotnet build YFrame.sln -c Debug
 dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
@@ -567,6 +594,9 @@ YFrame/
 │   ├── Service/Telemetry/        # OpenTelemetry / APM
 │   ├── Service/CloudBase/        # CloudBase 硬件入库
 │   ├── Service/Security/         # DPAPI / 引导迁移
+│   ├── Service/Abstractions/     # UI 服务接口
+│   ├── ViewModel/                # ShellLayout / PluginList / StatusBar / ToolboxHost
+│   ├── View/UC/Workflow/         # GraphRenderer / InteractionController
 │   ├── View/UC/Toolbox/*.xaml
 │   ├── Controls/Sparkline.cs
 │   ├── Controls/VerticalText.cs
@@ -581,6 +611,8 @@ YFrame/
 │   ├── Common/Tools/YF_ConfigHelper.cs
 │   ├── Common/Tools/YF_ZipHelper.cs
 │   ├── Common/Tools/YF_Sha256Hasher.cs
+│   ├── Common/Tools/YF_ScreenCaptureCore.cs
+│   ├── Controls/ScreenSelectionLayer.cs
 │   ├── Common/Tools/YF_ManifestSigner.cs
 │   └── Common/Interceptors/LogInterceptor.cs
 ├── YFrame.Pack/
@@ -595,7 +627,7 @@ YFrame/
 插件：
 
 ```text
-C:\Users\Administrator\Desktop\code\C#\YF_AIHelper
+<plugins-root>\YF_AIHelper
 ... YF_Clicker, YF_HttpServer, YF_KMScript, YF_Paint,
     YF_Penetration, YF_PluginServer, YF_ScreenOCRTranslate,
     YF_Serialport, YF_TcpHelper
@@ -647,7 +679,7 @@ dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
 
 ```text
 0 errors
-123 tests passed
+135 tests passed
 ```
 
 如果 WPF 进程占用输出文件：

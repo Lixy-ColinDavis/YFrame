@@ -1,19 +1,21 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using YFrame.Model;
+using YFrame.Service.Abstractions;
 using YFrame.View.UC.Toolbox;
 using YFrame.ViewModel.Toolbox;
 
-namespace YFrame
+namespace YFrame.View.Toolbox
 {
     /// <summary>
-    /// 工具箱服务：维护内置工具注册表（ID → 视图工厂），
-    /// 提供工具列表获取与按 ID 打开工具视图（缓存视图实例以保留工具使用状态）。
+    /// WPF 工具箱视图工厂：维护内置工具注册表（ID → 视图工厂），
+    /// 提供工具列表获取与按 ID 打开工具视图。
+    /// 只有 View 层使用，不进入 ViewModel 或插件应用服务。
     /// </summary>
-    public class ToolboxService
+    public class WpfToolboxViewFactory : IToolboxCatalog
     {
         // 工具项列表（工具箱面板展示用）
         private readonly List<ToolItem> _tools = new();
@@ -27,7 +29,7 @@ namespace YFrame
         /// <summary>
         /// 构造函数：注册全部内置工具
         /// </summary>
-        public ToolboxService()
+        public WpfToolboxViewFactory()
         {
             RegisterTool("color-picker", GetString("key_Toolbox_ColorPicker"), GetString("key_Toolbox_ColorPickerDesc"),
                 () => new ColorPickerTool { DataContext = new ColorPickerToolViewModel() });
