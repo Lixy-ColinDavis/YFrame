@@ -2,7 +2,11 @@
 
 > **YFrame** 是一个基于 **.NET 8 + WPF** 的模块化 Windows 桌面工具平台，由插件框架、系统工具箱、工作任务画布、增量发布工具链和 COS 上传工具组成。
 
+
 YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架负责插件加载、主题、日志、热键、性能监控、工作任务和工具箱；插件以独立 DLL 交付；`YFrame.Pack` 与 `YFrame.update` 负责版本差异打包和自动更新；`YFrame.Sign` 与 `YFrame.upload.cos` 负责清单签名与腾讯云对象存储（COS）上传。
+
+**项目历史**：始于 **2025-08-18**（首次提交 `aef1b24`），主分支**main**
+仓库为完整历史；如为浅克隆，请执行 `git fetch --unshallow --tags` 后再看 `git log`。
 
 <p>
   <img alt=".NET" src="https://img.shields.io/badge/.NET-8.0-512BD4">
