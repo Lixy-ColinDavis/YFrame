@@ -77,7 +77,7 @@ namespace YFrame
 
         #endregion
 
-        #region DI 注入的依赖（通过 InitializeDependencies 属性注入）
+        #region DI 注入的依赖（全部通过构造函数注入）
 
         // 日志对象
         private YF_Manager_Log _logger = null!;
@@ -92,10 +92,9 @@ namespace YFrame
         private IWindowService _windowService = null!;
 
         /// <summary>
-        /// 设置依赖项（由 DI 容器创建 AOP 代理后调用）
-        /// Castle CreateClassProxy 需要无参构造函数，故用此方法做属性注入
+        /// 创建主窗口 ViewModel，依赖全部通过构造函数注入。
         /// </summary>
-        public void InitializeDependencies(
+        public MainWindowViewModel(
             YF_Manager_Log logger,
             LogService logService,
             PluginService pluginService,
@@ -139,8 +138,6 @@ namespace YFrame
         #endregion
 
         #region 构造函数 + 初始化
-
-        public MainWindowViewModel() { }
 
         /// <summary>
         /// 初始化入口

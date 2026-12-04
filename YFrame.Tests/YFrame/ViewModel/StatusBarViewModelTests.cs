@@ -14,7 +14,7 @@ namespace YFrame.Tests.YFrame.ViewModel
         public void ShowCpuMemory_UpdatesText()
         {
             var logger = new YF_Manager_Log("StatusBarTests", "Tests");
-            var service = new LogService(logger, YF_Messenger.Instance);
+            var service = new LogService(logger, new YF_Messenger());
             var vm = new StatusBarViewModel(service);
 
             vm.ShowCpuMemory("12.5", "8.2");
@@ -28,7 +28,7 @@ namespace YFrame.Tests.YFrame.ViewModel
         public void ClearLog_UpdatesLogText()
         {
             var logger = new YF_Manager_Log("StatusBarTests", "Tests");
-            var service = new LogService(logger, YF_Messenger.Instance);
+            var service = new LogService(logger, new YF_Messenger());
             var vm = new StatusBarViewModel(service);
             service.AppendLog("line");
 

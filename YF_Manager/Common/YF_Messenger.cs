@@ -12,12 +12,24 @@ namespace YF_Manager
     /// </summary>
     public class YF_Messenger
     {
-        #region AOP单例
-        private static readonly Lazy<YF_Messenger> _instance = new Lazy<YF_Messenger>(
-            () => new Castle.DynamicProxy.ProxyGenerator()
-                .CreateClassProxy<YF_Messenger>(new LogInterceptor()));
+        #region DI 单例
+        /// <summary>由组合根创建的 DI 单例；旧插件仍通过 Instance 访问同一实例。</summary>
+        private static YF_Messenger? _instance;
 
-        public static YF_Messenger Instance => _instance.Value;
+        /// <summary>获取组合根创建的消息中介实例。</summary>
+        /// <exception cref="InvalidOperationException">组合根尚未初始化</exception>
+        public static YF_Messenger Instance =>
+            _instance ?? throw new InvalidOperationException(
+                "YF_Messenger 尚未由组合根初始化，请在 App.ConfigureServices 中调用 SetInstance。");
+
+        /// <summary>
+        /// 由组合根设置全局兼容实例；必须与 DI 容器中的单例为同一对象。
+        /// </summary>
+        /// <param name="instance">消息中介实例</param>
+        public static void SetInstance(YF_Messenger instance)
+        {
+            _instance = instance ?? throw new ArgumentNullException(nameof(instance));
+        }
         #endregion
 
         #region 订阅表

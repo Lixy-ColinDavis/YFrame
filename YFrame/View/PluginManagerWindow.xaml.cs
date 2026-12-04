@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using YF_Manager;
+using YFrame.Service;
 using YFrame.ViewModel;
 
 namespace YFrame.View
@@ -17,11 +18,19 @@ namespace YFrame.View
         /// </summary>
         private const double WindowCornerRadius = 14;
 
-        public PluginManagerWindow()
+        /// <summary>
+        /// 创建插件管理器窗口。
+        /// </summary>
+        /// <param name="pluginManagerService">插件管理服务</param>
+        public PluginManagerWindow(PluginManagerService pluginManagerService)
         {
             InitializeComponent();
-            // 用 Castle 动态代理创建 ViewModel，使 [Log] 的 virtual 方法被拦截
-            DataContext = new ProxyGenerator().CreateClassProxy<PluginManagerViewModel>(new LogInterceptor());
+
+            // 使用构造函数参数创建 Castle AOP 代理，避免属性注入
+            DataContext = new ProxyGenerator().CreateClassProxy<PluginManagerViewModel>(
+                new ProxyGenerationOptions(),
+                new object[] { pluginManagerService },
+                new LogInterceptor());
 
             // 圆角边框需要按实际尺寸裁剪，避免内容溢出圆角
             WindowFrame.SizeChanged += (_, _) => UpdateWindowClip();

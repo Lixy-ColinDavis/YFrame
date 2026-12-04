@@ -94,7 +94,8 @@ namespace YFrame
             ServiceProvider provider = services.BuildServiceProvider();
 
             // 设置全局 DI 持有者，供插件和底层库解析
-            YF_Di.Provider = provider;
+            // 兼容旧插件：保留全局 Provider，但宿主内部不再使用
+            // YF_Di.Provider = provider;
 
             // 从 DI 容器获取主窗口（ViewModel 通过属性注入已完成初始化）
             var mainWindow = provider.GetRequiredService<MainWindow>();
@@ -350,10 +351,20 @@ namespace YFrame
         {
             // ===== YF_Manager 层：AOP 单例服务（为保持插件兼容性） =====
             // 注册服务
-            services.AddSingleton(_ => YF_Messenger.Instance);
+            services.AddSingleton(_ =>
+            {
+                var messenger = new ProxyGenerator()
+                    .CreateClassProxy<YF_Messenger>(new LogInterceptor());
+                YF_Messenger.SetInstance(messenger);
+                return messenger;
+            });
             services.AddSingleton(_ => YF_FileHelper.Instance);
             services.AddSingleton<YF_Manager_Log>(sp =>
                 new YF_Manager_Log("主框架", "YF_Frame", sp.GetRequiredService<YF_FileHelper>()));
+
+            // 插件管理器服务：由 DI 容器创建 AOP 代理，生命周期归容器
+            services.AddSingleton(_ => new ProxyGenerator()
+                .CreateClassProxy<PluginManagerService>(new LogInterceptor()));
 
             // ===== YFrame 层：非 AOP 服务（直接构造函数注入） =====
             services.AddSingleton(sp => new LogService(
@@ -396,42 +407,30 @@ namespace YFrame
 
             // UI 服务：隔离 Application.Current、Window 和 MessageBox，便于 ViewModel 测试
             services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
-            services.AddSingleton<IWindowService, WpfWindowService>();
+            services.AddSingleton<IWindowService>(sp => new WpfWindowService(
+                sp.GetRequiredService<PluginManagerService>()));
             services.AddSingleton<IDialogService, WpfDialogService>();
 
-            // ===== MainWindowViewModel：AOP 代理 + 全部依赖注入 =====
+            // ===== MainWindowViewModel：构造函数注入 + AOP 代理 =====
             services.AddSingleton(sp =>
             {
-                // 解析所有子服务
-                var logService = sp.GetRequiredService<LogService>();
-                var pluginService = sp.GetRequiredService<PluginService>();
-                var pluginCatalog = sp.GetRequiredService<PluginCatalog>();
-                var hotkeyService = sp.GetRequiredService<HotkeyService>();
-                var trayIconService = sp.GetRequiredService<TrayIconService>();
-                var messenger = sp.GetRequiredService<YF_Messenger>();
-                var fileHelper = sp.GetRequiredService<YF_FileHelper>();
-
-                // 创建 MainWindowViewModel 的 AOP 代理
-                var proxy = new ProxyGenerator().CreateClassProxy<MainWindowViewModel>(
-                    new LogInterceptor()
-                );
-
-                // 属性注入所有依赖
-                proxy.InitializeDependencies(
-                    sp.GetRequiredService<YF_Manager_Log>(),
-                    logService,
-                    pluginService,
-                    pluginCatalog,
-                    hotkeyService,
-                    trayIconService,
-                    messenger,
-                    fileHelper,
-                    sp.GetRequiredService<IToolboxCatalog>(),
-                    sp.GetRequiredService<IUiDispatcher>(),
-                    sp.GetRequiredService<IWindowService>()
-                );
-
-                return proxy;
+                return new ProxyGenerator().CreateClassProxy<MainWindowViewModel>(
+                    new ProxyGenerationOptions(),
+                    new object[]
+                    {
+                        sp.GetRequiredService<YF_Manager_Log>(),
+                        sp.GetRequiredService<LogService>(),
+                        sp.GetRequiredService<PluginService>(),
+                        sp.GetRequiredService<PluginCatalog>(),
+                        sp.GetRequiredService<HotkeyService>(),
+                        sp.GetRequiredService<TrayIconService>(),
+                        sp.GetRequiredService<YF_Messenger>(),
+                        sp.GetRequiredService<YF_FileHelper>(),
+                        sp.GetRequiredService<IToolboxCatalog>(),
+                        sp.GetRequiredService<IUiDispatcher>(),
+                        sp.GetRequiredService<IWindowService>()
+                    },
+                    new LogInterceptor());
             });
 
             // ===== MainWindow：通过构造函数注入 ViewModel =====

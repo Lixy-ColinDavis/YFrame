@@ -9,6 +9,15 @@ namespace YFrame.Service;
 /// </summary>
 public sealed class WpfWindowService : IWindowService
 {
+    private readonly PluginManagerService _pluginManagerService;
+
+    /// <summary>创建 WPF 窗口服务。</summary>
+    /// <param name="pluginManagerService">插件管理服务</param>
+    public WpfWindowService(PluginManagerService pluginManagerService)
+    {
+        _pluginManagerService = pluginManagerService;
+    }
+
     /// <summary>显示主窗口并激活。</summary>
     public void ShowMainWindow()
     {
@@ -61,7 +70,10 @@ public sealed class WpfWindowService : IWindowService
     /// <summary>显示插件管理器窗口。</summary>
     public void ShowPluginManagerDialog()
     {
-        var window = new PluginManagerWindow { Owner = Application.Current.MainWindow };
+        var window = new PluginManagerWindow(_pluginManagerService)
+        {
+            Owner = Application.Current.MainWindow
+        };
         window.ShowDialog();
     }
 

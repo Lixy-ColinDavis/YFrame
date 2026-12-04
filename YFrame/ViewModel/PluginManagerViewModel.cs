@@ -18,7 +18,7 @@ namespace YFrame.ViewModel
 
         #region 依赖服务
 
-        private readonly Service.PluginManagerService _service = Service.PluginManagerService.Instance;
+        private readonly Service.PluginManagerService _service;
 
         #endregion
 
@@ -194,8 +194,13 @@ namespace YFrame.ViewModel
 
         #region 构造函数
 
-        public PluginManagerViewModel()
+        /// <summary>
+        /// 创建插件管理器 ViewModel。
+        /// </summary>
+        /// <param name="service">插件管理服务</param>
+        public PluginManagerViewModel(Service.PluginManagerService service)
         {
+            _service = service ?? throw new ArgumentNullException(nameof(service));
             var savedUrl = Config.PluginManagerServerURL;
             var savedPort = Config.PluginServerPort;
             ServerURL = _service.BuildFullUrl(savedUrl, savedPort);

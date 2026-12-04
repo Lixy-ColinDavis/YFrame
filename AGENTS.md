@@ -88,7 +88,7 @@ base.OnStartup
        ├─ 本地 > current：不提示、不降级
        └─ 网络失败/无可用包：继续
   → 构建 DI 容器
-  → YF_Di.Provider
+  → 初始化插件兼容入口（YF_Messenger.Instance）
   → 解析 MainWindow
   → Show
 ```
@@ -203,13 +203,13 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 ### 5.1 DI
 
 - `App.ConfigureServices` 注册服务；
-- AOP 代理类通过 `InitializeDependencies(...)` 属性注入；
+- AOP 代理通过 `CreateClassProxy(ProxyGenerationOptions, constructorArguments, interceptor)` 做构造函数注入；
 - 非 AOP 服务使用构造函数注入；
-- `YF_Di.Provider` 供插件/底层库解析。
+- 宿主内部不再使用 `YF_Di.Provider`；`YF_Messenger.Instance` 仅作为旧插件兼容入口，指向 DI 单例。
 
 ### 5.2 AOP
 
-- `Castle.Core` `ProxyGenerator.CreateClassProxy<T>(new LogInterceptor())`；
+- `Castle.Core` `CreateClassProxy<T>(ProxyGenerationOptions, constructorArguments, interceptor)`；
 - `LogInterceptor` 识别 `[Log]`，记录：
   - 方法名、参数；
   - 耗时；

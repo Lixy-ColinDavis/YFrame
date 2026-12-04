@@ -262,8 +262,8 @@ YFrame 工具集，个人项目展示
 
 - `App.ConfigureServices` 是组合根；
 - 非 AOP 服务使用构造函数注入；
-- AOP 代理类通过 `InitializeDependencies` 属性注入；
-- `YF_Di.Provider` 供插件/底层库解析服务。
+- AOP 代理通过 `CreateClassProxy(ProxyGenerationOptions, constructorArguments, interceptor)` 做构造函数注入；
+- 宿主内部不再使用 `YF_Di.Provider`；`YF_Messenger.Instance` 仅作为旧插件兼容入口，指向 DI 单例。
 
 **AOP**
 
@@ -286,7 +286,7 @@ YFrame 工具集，个人项目展示
 
 组件之间不直接互相引用，新增跨组件通信优先使用 Messenger。
 
-> 当前 DI 仍保留了历史兼容层：`YF_Di.Provider` 是服务定位器，AOP 类使用属性注入，`YF_Manager` 部分工具保留静态 `Lazy<T>` 单例。这是为了兼容插件 API 和 Castle 类代理的折中；核心服务优先构造函数注入。
+> 兼容层边界：宿主内部服务由 DI 容器管理生命周期；`YF_Di.Provider` 不再参与宿主启动；`YF_Messenger.Instance` 保留给未迁移插件，并且必须指向 DI 容器中的同一实例。`YF_ConfigHelper`、`YF_FileHelper` 等无状态工具仍保留静态入口。
 
 ### 4.3 UI 与主题
 

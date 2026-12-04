@@ -17,16 +17,7 @@ namespace YFrame.Service
     /// </summary>
     public class PluginManagerService
     {
-        #region AOP 单例
-
-        /// <summary>
-        /// 单例 + AOP 日志拦截代理
-        /// </summary>
-        private static readonly Lazy<PluginManagerService> _instance = new Lazy<PluginManagerService>(
-            () => new ProxyGenerator().CreateClassProxy<PluginManagerService>(new LogInterceptor())
-        );
-
-        public static PluginManagerService Instance => _instance.Value;
+        #region 日志
         private static readonly YF_Manager_Log _logger = new YF_Manager_Log("插件管理器", "PluginManager");
         #endregion
 
