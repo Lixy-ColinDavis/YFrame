@@ -39,6 +39,8 @@ namespace YFrame.View.Toolbox
                 () => new Md5CompareTool { DataContext = new Md5CompareToolViewModel() });
             RegisterTool("hardware-info", GetString("key_Toolbox_Hardware"), GetString("key_Toolbox_HardwareDesc"),
                 () => new HardwareInfoTool { DataContext = new HardwareInfoToolViewModel() });
+            RegisterTool("keyboard-macro", GetString("key_Toolbox_KeyboardMacro"), GetString("key_Toolbox_KeyboardMacroDesc"),
+                () => new KeyboardMacroTool { DataContext = new KeyboardMacroToolViewModel() });
         }
 
         /// <summary>
