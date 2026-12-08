@@ -67,6 +67,13 @@ public sealed class WpfWindowService : IWindowService
         window.ShowDialog();
     }
 
+    /// <summary>显示检查更新窗口。</summary>
+    public void ShowCheckUpdateDialog()
+    {
+        var window = new CheckUpdateWindow { Owner = Application.Current.MainWindow };
+        window.ShowDialog();
+    }
+
     /// <summary>显示插件管理器窗口。</summary>
     public void ShowPluginManagerDialog()
     {

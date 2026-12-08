@@ -22,6 +22,7 @@
     <sys:String x:Key="key_RetroTerminal theme">复古终端</sys:String>
     <sys:String x:Key="key_Glass theme">玻璃拟态</sys:String>
     <sys:String x:Key="key_About">关于</sys:String>
+    <sys:String x:Key="key_CheckUpdate">检查更新</sys:String>
     
     <!--抽屉-->
     <sys:String x:Key="key_Log">日志</sys:String>

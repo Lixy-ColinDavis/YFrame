@@ -55,6 +55,7 @@ namespace YFrame
         public ICommand OpenScriptCommand { get; set; } = null!;                 // 打开脚本事件
         public ICommand SaveScriptCommand { get; set; } = null!;                 // 保存脚本事件
         public ICommand Btn_About_Command { get; set; } = null!;                 // 关于事件
+        public ICommand CheckUpdateCommand { get; set; } = null!;                // 检查更新事件
         public ICommand PluginManagerCommand { get; set; } = null!;              // 插件管理器事件
         public ICommand ReloadPluginsCommand { get; set; } = null!;              // 重新加载所有插件事件
         public ICommand ToggleFullScreenCommand { get; set; } = null!;           // 全屏切换事件
@@ -317,6 +318,9 @@ namespace YFrame
                 // ===== 关于 =====
                 Btn_About_Command = new YF_RelayCommand(() => ShowAbout());
 
+                // ===== 检查更新 =====
+                CheckUpdateCommand = new YF_RelayCommand(() => ShowCheckUpdate());
+
                 // ===== 插件管理器 =====
                 PluginManagerCommand = new YF_RelayCommand(() => ShowPluginManager());
 
@@ -515,6 +519,20 @@ namespace YFrame
             catch (Exception ex)
             {
                 _logger.ErrorInfo("ShowAbout", ex.Message);
+            }
+        }
+
+        [Log(Level = LogLevel.Info, Message = "显示检查更新窗口")]
+        public virtual void ShowCheckUpdate()
+        {
+            try
+            {
+                _windowService.ShowCheckUpdateDialog();
+                _logger.LogInfo("检查更新窗口已打开");
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorInfo("ShowCheckUpdate", ex.Message);
             }
         }
 

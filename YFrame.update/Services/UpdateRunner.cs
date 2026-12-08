@@ -19,6 +19,7 @@ public sealed class UpdateRunner
     private readonly string _appRoot;
     private readonly string _manifestUrl;
     private readonly string _environment;
+    private readonly bool _force;
     private readonly UpdateLogger _logger;
 
     /// <summary>更新器正式文件名。</summary>
@@ -39,14 +40,16 @@ public sealed class UpdateRunner
     /// <param name="manifestUrl">版本清单地址；为空时使用共享默认 UAT 地址</param>
     /// <param name="logger">更新日志器；为空时自动创建</param>
     /// <param name="environment">签名环境 uat/pdt；为空时使用 uat</param>
+    /// <param name="force">强制增量更新：即使本地已是最新版本，也强制应用增量包</param>
     public UpdateRunner(string? appRoot = null, string? manifestUrl = null,
-        UpdateLogger? logger = null, string? environment = null)
+        UpdateLogger? logger = null, string? environment = null, bool force = false)
     {
         _appRoot = Path.GetFullPath(appRoot ?? AppContext.BaseDirectory);
         _manifestUrl = string.IsNullOrWhiteSpace(manifestUrl)
             ? Cos_UpdateDefaults.ManifestUrl(Cos_UpdateDefaults.DefaultEnv)
             : manifestUrl;
         _environment = Cos_UpdateDefaults.NormalizeEnv(environment);
+        _force = force;
         _logger = logger ?? new UpdateLogger(_appRoot);
     }
 
@@ -74,26 +77,50 @@ public sealed class UpdateRunner
 
         if (string.Equals(localVersion, current, StringComparison.OrdinalIgnoreCase))
         {
-            _logger.Info("本地已是最新版本，无需更新。");
-            Report(progress, 100, "已是最新版本", "无需更新，即将启动 YFrame。");
-            return new UpdateResult { AlreadyCurrent = true, CurrentVersion = current };
+            // 非强制模式：本地已是最新，直接结束；
+            // 强制增量更新模式下跳过此短路，继续走增量包流程
+            if (!_force)
+            {
+                _logger.Info("本地已是最新版本，无需更新。");
+                Report(progress, 100, "已是最新版本", "无需更新，即将启动 YFrame。");
+                return new UpdateResult { AlreadyCurrent = true, CurrentVersion = current };
+            }
+
+            _logger.Info($"本地已是最新版本，但已开启强制增量更新，继续应用增量包。");
         }
 
-        if (!IsVersionOlder(localVersion, current))
+        // 强制增量更新时直接走增量包，不再做版本升降级判断
+        if (!_force)
         {
-            throw new InvalidOperationException(
-                $"本地版本 {localVersion} 高于远端版本 {current}，不执行降级更新。");
+            if (!IsVersionOlder(localVersion, current))
+            {
+                throw new InvalidOperationException(
+                    $"本地版本 {localVersion} 高于远端版本 {current}，不执行降级更新。");
+            }
         }
 
         bool isPrevious = string.Equals(localVersion, previous, StringComparison.OrdinalIgnoreCase);
         bool isFullUpdate;
         PackageInfo package;
 
-        // 相邻版本优先用增量包；增量包缺失时回退全量包
+        // 相邻版本优先用增量包；增量包缺失时回退全量包；
+        // 强制增量更新模式下只能使用增量包，缺失即报错，绝不回退到全量包
         if (isPrevious && HasUsablePackage(manifest.Previous))
         {
             isFullUpdate = false;
             package = manifest.Previous;
+        }
+        else if (_force)
+        {
+            if (HasUsablePackage(manifest.Previous))
+            {
+                isFullUpdate = false;
+                package = manifest.Previous;
+            }
+            else
+            {
+                throw new InvalidDataException("强制增量更新失败：远端清单缺少可用的增量包。");
+            }
         }
         else if (HasUsablePackage(manifest.Current))
         {

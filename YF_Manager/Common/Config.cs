@@ -140,7 +140,9 @@ namespace YF_Manager
         /// <summary>是否启用腾讯云 APM OpenTelemetry 上报。</summary>
         public static bool ApmEnabled
         {
-            get => string.Equals(Get("false"), "true", StringComparison.OrdinalIgnoreCase);
+            // 默认开启：键缺失时的 fallback 必须与 YF_ConfigHelper.LoadDefaults() 的 "true" 保持一致，
+            // 避免配置文件中缺少该键时被意外静默关闭
+            get => string.Equals(Get("true"), "true", StringComparison.OrdinalIgnoreCase);
             set => Set(value ? "true" : "false");
         }
 
@@ -161,7 +163,9 @@ namespace YF_Manager
         /// <summary>是否启用 CloudBase 硬件信息上传。</summary>
         public static bool CloudBaseEnabled
         {
-            get => string.Equals(Get("false"), "true", StringComparison.OrdinalIgnoreCase);
+            // 默认开启：键缺失时的 fallback 必须与 YF_ConfigHelper.LoadDefaults() 的 "true" 保持一致，
+            // 避免配置文件中缺少该键时被意外静默关闭
+            get => string.Equals(Get("true"), "true", StringComparison.OrdinalIgnoreCase);
             set => Set(value ? "true" : "false");
         }
 
