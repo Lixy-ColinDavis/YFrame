@@ -310,6 +310,84 @@ namespace YFrame.ViewModel.Toolbox
             LayoutChanged?.Invoke();
         }
 
+        /// <summary>
+        /// 获取积木及其同一链中后续的所有积木，作为整体拖拽的子树。
+        /// </summary>
+        public IReadOnlyList<BlockNode> GetFollowingSegment(BlockNode node)
+        {
+            var location = FindChain(node);
+            if (location == null)
+                return Array.Empty<BlockNode>();
+
+            return location.Value.Chain.Blocks
+                .Skip(location.Value.Index)
+                .ToList();
+        }
+
+        /// <summary>
+        /// 移动一棵积木子树：节点本身、其循环体和同一链后续积木一起移动。
+        /// </summary>
+        public bool MoveNodeTree(
+            BlockNode node,
+            BlockNode? target,
+            bool intoLoop,
+            double x,
+            double y)
+        {
+            var source = FindChain(node);
+            if (source == null)
+                return false;
+
+            var segment = source.Value.Chain.Blocks
+                .Skip(source.Value.Index)
+                .ToList();
+
+            if (target != null)
+            {
+                // 不能把子树放到自己、自己的后代，或同一段后继子树里面
+                if (segment.Any(block => block == target || IsDescendant(block, target)))
+                    return false;
+            }
+
+            if (node.IsHat && target != null)
+                return false;
+
+            // 先从原链移除整段，再统一插入目标位置
+            for (int i = segment.Count - 1; i >= 0; i--)
+                source.Value.Chain.Blocks.RemoveAt(source.Value.Index + i);
+            RemoveEmptyRoot(source.Value.Chain);
+
+            if (target == null)
+            {
+                var chain = new BlockChain { X = Math.Max(0, x), Y = Math.Max(0, y) };
+                foreach (var block in segment)
+                    chain.Blocks.Add(block);
+                Scripts.Add(chain);
+            }
+            else if (intoLoop && target.Kind == BlockKind.Loop)
+            {
+                foreach (var block in segment)
+                    target.Children.Blocks.Add(block);
+            }
+            else
+            {
+                var destination = FindChain(target);
+                if (destination == null)
+                    return false;
+
+                int insertAt = destination.Value.Index + 1;
+                foreach (var block in segment)
+                    destination.Value.Chain.Blocks.Insert(insertAt++, block);
+            }
+
+            foreach (var block in segment)
+                AttachNode(block);
+
+            ScheduleSave();
+            LayoutChanged?.Invoke();
+            return true;
+        }
+
         /// <summary>向指定链追加一个积木。</summary>
         public void AppendToChain(BlockChain chain, BlockNode node)
         {

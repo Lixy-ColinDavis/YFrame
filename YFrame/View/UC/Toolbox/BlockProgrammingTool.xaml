@@ -140,7 +140,8 @@
             </Grid.ColumnDefinitions>
 
             <!-- 左：积木工具箱 -->
-            <Border Grid.Column="0"
+            <Border x:Name="PalettePanel"
+                    Grid.Column="0"
                     Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,1,0">
@@ -165,11 +166,11 @@
                                        Foreground="#d97706"/>
                             <Button Style="{StaticResource PaletteButton}" Tag="WhenKey"
                                     Content="🏁  开始 · 监听键盘按下"
-                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                                     Click="Palette_Click"/>
                             <Button Style="{StaticResource PaletteButton}" Tag="WhenClick"
                                     Content="🏁  开始 · 监听鼠标点击"
-                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                                     Click="Palette_Click"/>
 
                             <TextBlock Text="控制" Margin="2,12,0,2"
@@ -177,11 +178,11 @@
                                        Foreground="#ea580c"/>
                             <Button Style="{StaticResource PaletteButton}" Tag="Wait"
                                     Content="⏱  等待"
-                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                                     Click="Palette_Click"/>
                             <Button Style="{StaticResource PaletteButton}" Tag="Loop"
                                     Content="🔁  循环"
-                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                                     Click="Palette_Click"/>
 
                             <TextBlock Text="运算" Margin="2,12,0,2"
@@ -189,7 +190,7 @@
                                        Foreground="#059669"/>
                             <Button Style="{StaticResource PaletteButton}" Tag="Random"
                                     Content="🎲  随机数"
-                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                                     Click="Palette_Click"/>
 
                             <TextBlock Text="输入/输出" Margin="2,12,0,2"
@@ -197,7 +198,7 @@
                                        Foreground="#0284c7"/>
                             <Button Style="{StaticResource PaletteButton}" Tag="PressKey"
                                     Content="⌨  按下按键"
-                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
                                     Click="Palette_Click"/>
 
                             <Border Margin="0,16,0,0"
@@ -246,8 +247,8 @@
                 <Border HorizontalAlignment="Left"
                         VerticalAlignment="Top"
                         Margin="12"
-                        Padding="10,4"
-                        CornerRadius="99"
+                        Padding="10,5"
+                        CornerRadius="6"
                         Background="{DynamicResource PanelAltBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"

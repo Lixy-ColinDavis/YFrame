@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -18,16 +21,27 @@ namespace YFrame.View.UC.Toolbox
     /// </summary>
     public partial class BlockProgrammingTool : UserControl
     {
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
+
+        private const int VkLeftButton = 0x01;
         private BlockProgrammingViewModel? _viewModel;
         private BlockNode? _dragNode;
-        private Point _dragStart;
-        private bool _dragStarted;
-        private bool _paletteDragActive;
         private DateTime _suppressPaletteClickUntil;
         private bool _dropPending;
-        private bool _renderPending;
         private bool _renderScheduled;
-        private bool _dragOperationActive;
+        private bool _manualDragActive;
+        private BlockNode? _pendingNode;
+        private BlockKind? _pendingKind;
+        private UIElement? _dragSource;
+        private FrameworkElement? _dragPreview;
+        private Border? _dragSourceBlock;
+        private readonly List<BlockNode> _dragSegmentNodes = new();
+        private readonly List<FrameworkElement> _dragSegmentElements = new();
+        private Point _dragStartCanvas;
+        private Vector _dragOffset;
+        private Point _dragOriginTopLeft;
+        private readonly DispatcherTimer _dragTimer;
 
         /// <summary>创建积木键盘宏视图。</summary>
         public BlockProgrammingTool()
@@ -35,6 +49,17 @@ namespace YFrame.View.UC.Toolbox
             InitializeComponent();
             DataContextChanged += OnDataContextChanged;
             Loaded += (_, _) => RenderCanvas();
+
+            // 按钮会自己捕获鼠标并处理 MouseUp，这里用 handledEventsToo 确保仍能收到松开事件
+            AddHandler(PreviewMouseMoveEvent, new MouseEventHandler(OnManualDragMove), true);
+            AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler(OnManualDragUp), true);
+
+            // 兜底：某些按钮模板不会把 MouseUp 传上来，用定时器检测左键释放
+            _dragTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(30)
+            };
+            _dragTimer.Tick += OnDragTimerTick;
         }
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -61,11 +86,8 @@ namespace YFrame.View.UC.Toolbox
         /// </summary>
         private void OnLayoutChanged()
         {
-            if (_dragNode != null || _paletteDragActive || _dropPending)
-            {
-                _renderPending = true;
+            if (_dragNode != null || _manualDragActive || _dropPending)
                 return;
-            }
 
             ScheduleRender();
         }
@@ -80,14 +102,10 @@ namespace YFrame.View.UC.Toolbox
             {
                 _renderScheduled = false;
 
-                if (_dragNode != null || _paletteDragActive || _dropPending)
-                {
-                    _renderPending = true;
+                if (_dragNode != null || _manualDragActive || _dropPending)
                     return;
-                }
 
                 RenderCanvas();
-                _renderPending = false;
             }), DispatcherPriority.Background);
         }
 
@@ -98,11 +116,8 @@ namespace YFrame.View.UC.Toolbox
                 return;
 
             // 拖拽期间绝不重建视觉树，避免删除正在被 OLE 拖放使用的源控件
-            if (_dragNode != null || _paletteDragActive || _dropPending)
-            {
-                _renderPending = true;
+            if (_dragNode != null || _manualDragActive || _dropPending)
                 return;
-            }
 
             BlockCanvas.Children.Clear();
 
@@ -240,48 +255,35 @@ namespace YFrame.View.UC.Toolbox
                 if (IsInputControl(e.OriginalSource))
                     return;
 
+                // 双击删除：立即清掉拖拽状态并重绘，不再等下一次拖拽
+                if (e.ClickCount == 2)
+                {
+                    e.Handled = true;
+                    _viewModel?.RemoveNode(node);
+                    ResetManualDrag();
+                    Dispatcher.BeginInvoke(new Action(RenderCanvas), DispatcherPriority.Background);
+                    return;
+                }
+
+                _pendingNode = node;
+                _pendingKind = null;
+                _dragSource = header;
+                _dragSourceBlock = block;
+                _dragStartCanvas = e.GetPosition(BlockCanvas);
+                _dragOriginTopLeft = block.TranslatePoint(new Point(0, 0), BlockCanvas);
+                _dragOffset = _dragStartCanvas - _dragOriginTopLeft;
                 _dragNode = node;
-                _dragStart = e.GetPosition(this);
-                _dragStarted = false;
-            };
 
-            header.MouseMove += (s, e) =>
-            {
-                if (_dragNode != node || e.LeftButton != MouseButtonState.Pressed || _dragStarted ||
-                    _dragOperationActive || _dropPending)
-                    return;
-
-                Vector delta = e.GetPosition(this) - _dragStart;
-                if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4)
-                    return;
-
-                _dragStarted = true;
-                _dragOperationActive = true;
-                try
+                _dragSegmentNodes.Clear();
+                _dragSegmentNodes.AddRange(
+                    _viewModel?.GetFollowingSegment(node) ?? new[] { node });
+                _dragSegmentElements.Clear();
+                foreach (var segmentNode in _dragSegmentNodes)
                 {
-                    DragDrop.DoDragDrop(header, new BlockDragData(node, null, false), DragDropEffects.Move);
+                    var element = FindBlockElement(segmentNode);
+                    if (element != null)
+                        _dragSegmentElements.Add(element);
                 }
-                catch (InvalidOperationException ex)
-                {
-                    YF_Manager_Main.logger?.ErrorInfo("BlockProgrammingTool.Drag", ex.Message);
-                }
-                finally
-                {
-                    _dragOperationActive = false;
-                    _dragNode = null;
-                    _dragStarted = false;
-                    if (_renderPending)
-                        ScheduleRender();
-                }
-            };
-
-            header.MouseLeftButtonDown += (s, e) =>
-            {
-                if (e.ClickCount != 2 || IsInputControl(e.OriginalSource))
-                    return;
-
-                e.Handled = true;
-                _viewModel?.RemoveNode(node);
             };
 
             return block;
@@ -458,11 +460,14 @@ namespace YFrame.View.UC.Toolbox
                 FontSize = 11.5,
                 Padding = new Thickness(4, 0, 4, 0),
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Background = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)),
-                Foreground = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(80, 0, 0, 0)),
                 BorderThickness = new Thickness(1)
             };
+
+            // 输入框跟随主题，避免白色主题下白底白字
+            box.SetResourceReference(Control.BackgroundProperty, "PanelBrush");
+            box.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+            box.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
+            box.SetResourceReference(TextBoxBase.CaretBrushProperty, "TextBrush");
 
             box.LostFocus += (_, _) =>
             {
@@ -486,11 +491,14 @@ namespace YFrame.View.UC.Toolbox
                 FontSize = 11.5,
                 Padding = new Thickness(4, 0, 4, 0),
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Background = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)),
-                Foreground = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(80, 0, 0, 0)),
                 BorderThickness = new Thickness(1)
             };
+
+            // 输入框跟随主题，避免白色主题下白底白字
+            box.SetResourceReference(Control.BackgroundProperty, "PanelBrush");
+            box.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+            box.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
+            box.SetResourceReference(TextBoxBase.CaretBrushProperty, "TextBrush");
 
             box.LostFocus += (_, _) =>
             {
@@ -524,36 +532,406 @@ namespace YFrame.View.UC.Toolbox
 
         #region 拖拽
 
-        private void Palette_PreviewMouseMove(object sender, MouseEventArgs e)
+        private void Palette_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (e.LeftButton != MouseButtonState.Pressed || sender is not Button button ||
-                _paletteDragActive || _dragOperationActive || _dropPending)
+                _manualDragActive || _dropPending)
                 return;
 
             if (button.Tag is not string tag ||
                 !Enum.TryParse(tag, out BlockKind kind))
                 return;
 
-            _paletteDragActive = true;
-            _dragOperationActive = true;
-            _suppressPaletteClickUntil = DateTime.UtcNow.AddMilliseconds(700);
+            _pendingKind = kind;
+            _pendingNode = null;
+            _dragSource = button;
+            _dragSourceBlock = null;
+            _dragStartCanvas = e.GetPosition(BlockCanvas);
+            _dragOffset = new Vector(0, 0);
+        }
+
+        /// <summary>手动拖拽移动：积木预览跟随鼠标，不再使用 OLE DragDrop。</summary>
+        private void OnManualDragMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                if (_manualDragActive)
+                    FinishManualDrag(e.GetPosition(BlockCanvas), e.GetPosition(PalettePanel));
+                else
+                    CancelManualDrag();
+                return;
+            }
+
+            if (_pendingNode == null && _pendingKind == null)
+                return;
+
+            Point position = e.GetPosition(BlockCanvas);
+
+            if (!_manualDragActive)
+            {
+                Vector delta = position - _dragStartCanvas;
+                if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4)
+                    return;
+
+                StartManualDrag(position);
+            }
+
+            UpdateDragPreview(position);
+        }
+
+        /// <summary>松开鼠标：按当前落点完成移动或拼接。</summary>
+        private void OnManualDragUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_manualDragActive)
+            {
+                CancelManualDrag();
+                return;
+            }
+
+            FinishManualDrag(e.GetPosition(BlockCanvas), e.GetPosition(PalettePanel));
+        }
+
+        /// <summary>定时兜底：按钮捕获鼠标时 MouseUp 可能传不到 UserControl。</summary>
+        private void OnDragTimerTick(object? sender, EventArgs e)
+        {
+            if (!_manualDragActive)
+            {
+                _dragTimer.Stop();
+                return;
+            }
+
+            Point position = Mouse.GetPosition(BlockCanvas);
+            UpdateDragPreview(position);
+
+            // WPF 的 Mouse.LeftButton 在按钮捕获时可能滞后，用 Win32 状态兜底
+            bool leftDown = (GetAsyncKeyState(VkLeftButton) & 0x8000) != 0;
+            if (!leftDown || Mouse.LeftButton == MouseButtonState.Released)
+                FinishManualDrag(position, Mouse.GetPosition(PalettePanel));
+        }
+
+        /// <summary>提交拖拽结果：按落点移动、拼接或删除。</summary>
+        private void FinishManualDrag(Point position, Point palettePosition)
+        {
+            if (!_manualDragActive)
+                return;
+
+            var viewModel = _viewModel;
 
             try
             {
-                DragDrop.DoDragDrop(button, new BlockDragData(null, kind, true), DragDropEffects.Move);
-            }
-            catch (InvalidOperationException ex)
-            {
-                YF_Manager_Main.logger?.ErrorInfo("BlockProgrammingTool.Drag", ex.Message);
+                if (viewModel == null)
+                    return;
+
+                bool overPalette = IsPointerOverPalette(palettePosition);
+
+                if (overPalette)
+                {
+                    if (_pendingNode != null)
+                        viewModel.RemoveNode(_pendingNode);
+                    return;
+                }
+
+                var hit = FindDropTarget(position);
+                BlockNode? target = hit.Node;
+                bool intoLoop = target != null && target.Kind == BlockKind.Loop &&
+                                (hit.Element?.Name == "LoopBody" ||
+                                 (hit.Element != null &&
+                                  position.Y > hit.Element.TranslatePoint(new Point(0, 0), BlockCanvas).Y + 42));
+
+                if (_pendingNode != null)
+                {
+                    if (target != null)
+                    {
+                        viewModel.MoveNodeTree(_pendingNode, target, intoLoop, 0, 0);
+                    }
+                    else
+                    {
+                        // 按鼠标实际位移移动整棵子树：新左上是原左上 + delta
+                        double x = _dragOriginTopLeft.X + (position.X - _dragStartCanvas.X);
+                        double y = _dragOriginTopLeft.Y + (position.Y - _dragStartCanvas.Y);
+                        viewModel.MoveNodeTree(_pendingNode, null, false, x, y);
+                    }
+                }
+                else if (_pendingKind is BlockKind kind)
+                {
+                    var node = viewModel.CreateNode(kind);
+
+                    if (target != null && intoLoop)
+                    {
+                        viewModel.InsertIntoLoop(target, node);
+                    }
+                    else if (target != null && !node.IsHat)
+                    {
+                        viewModel.InsertAfter(target, node);
+                    }
+                    else if (node.IsHat || viewModel.Scripts.Count == 0)
+                    {
+                        viewModel.AddRoot(kind, position.X, position.Y);
+                    }
+                    else
+                    {
+                        // 空白处不自动接龙：保持为独立积木，用户再拖到目标上拼接
+                        viewModel.AddRoot(kind, position.X, position.Y);
+                    }
+                }
             }
             finally
             {
-                _dragOperationActive = false;
-                _paletteDragActive = false;
-                _suppressPaletteClickUntil = DateTime.UtcNow.AddMilliseconds(700);
-                if (_renderPending)
-                    ScheduleRender();
+                EndManualDrag();
             }
+        }
+
+        /// <summary>开始手动拖拽：创建跟随鼠标的预览块。</summary>
+        private void StartManualDrag(Point position)
+        {
+            _manualDragActive = true;
+            _suppressPaletteClickUntil = DateTime.UtcNow.AddMilliseconds(700);
+
+            if (_pendingNode != null && _dragSourceBlock != null)
+            {
+                var stack = new StackPanel
+                {
+                    Opacity = 0.82,
+                    IsHitTestVisible = false
+                };
+
+                foreach (var sourceElement in _dragSegmentElements)
+                {
+                    stack.Children.Add(new Border
+                    {
+                        Width = sourceElement.ActualWidth,
+                        Height = sourceElement.ActualHeight,
+                        Background = new VisualBrush(sourceElement)
+                        {
+                            Stretch = Stretch.None,
+                            AlignmentX = AlignmentX.Left,
+                            AlignmentY = AlignmentY.Top
+                        }
+                    });
+                    sourceElement.Opacity = 0.3;
+                }
+
+                if (stack.Children.Count == 0)
+                {
+                    stack.Children.Add(new Border
+                    {
+                        Width = _dragSourceBlock.ActualWidth,
+                        Height = _dragSourceBlock.ActualHeight,
+                        Background = new VisualBrush(_dragSourceBlock)
+                    });
+                    _dragSourceBlock.Opacity = 0.3;
+                }
+
+                _dragPreview = stack;
+                BlockCanvas.Children.Add(_dragPreview);
+                Canvas.SetLeft(_dragPreview, _dragOriginTopLeft.X);
+                Canvas.SetTop(_dragPreview, _dragOriginTopLeft.Y);
+            }
+            else if (_pendingKind is BlockKind kind)
+            {
+                var previewNode = new BlockNode { Kind = kind };
+                var color = (Color)ColorConverter.ConvertFromString(previewNode.ColorHex);
+                _dragPreview = new Border
+                {
+                    Width = 180,
+                    Height = 38,
+                    CornerRadius = new CornerRadius(8),
+                    Background = new SolidColorBrush(color),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)),
+                    BorderThickness = new Thickness(1),
+                    Opacity = 0.9,
+                    IsHitTestVisible = false,
+                    Child = new TextBlock
+                    {
+                        Text = previewNode.Icon + "  " + previewNode.Title,
+                        Foreground = Brushes.White,
+                        FontSize = 12,
+                        FontWeight = FontWeights.SemiBold,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(12, 0, 8, 0)
+                    }
+                };
+                BlockCanvas.Children.Add(_dragPreview);
+                Canvas.SetLeft(_dragPreview, position.X);
+                Canvas.SetTop(_dragPreview, position.Y);
+            }
+
+            Mouse.Capture(this);
+            _dragTimer.Start();
+        }
+
+        /// <summary>让预览块跟随鼠标。</summary>
+        private void UpdateDragPreview(Point position)
+        {
+            if (_dragPreview == null)
+                return;
+
+            Canvas.SetLeft(_dragPreview, position.X - _dragOffset.X);
+            Canvas.SetTop(_dragPreview, position.Y - _dragOffset.Y);
+        }
+
+        /// <summary>结束拖拽并清理预览、鼠标捕获和状态。</summary>
+        private void EndManualDrag()
+        {
+            // 先标记结束，避免 Mouse.Capture(null) 触发的事件重新进入 FinishManualDrag
+            _manualDragActive = false;
+            _dragTimer.Stop();
+            Mouse.Capture(null);
+            _pendingNode = null;
+            _pendingKind = null;
+            _dragSource = null;
+
+            if (_dragPreview != null)
+            {
+                BlockCanvas.Children.Remove(_dragPreview);
+                _dragPreview = null;
+            }
+
+            foreach (var element in _dragSegmentElements)
+                element.Opacity = 1;
+            _dragSegmentElements.Clear();
+            _dragSegmentNodes.Clear();
+
+            if (_dragSourceBlock != null)
+            {
+                _dragSourceBlock.Opacity = 1;
+                _dragSourceBlock = null;
+            }
+
+            _dragNode = null;
+            _suppressPaletteClickUntil = DateTime.UtcNow.AddMilliseconds(400);
+            ScheduleRender();
+        }
+
+        private void CancelManualDrag()
+        {
+            if (_manualDragActive)
+                EndManualDrag();
+            else
+            {
+                _pendingNode = null;
+                _pendingKind = null;
+                _dragSource = null;
+                _dragSourceBlock = null;
+                _dragNode = null;
+            }
+        }
+
+        private (BlockNode? Node, FrameworkElement? Element) FindBlockAt(Point point)
+        {
+            var hit = VisualTreeHelper.HitTest(BlockCanvas, point);
+            var current = hit?.VisualHit as DependencyObject;
+
+            while (current != null)
+            {
+                if (current is FrameworkElement element && element.Tag is BlockNode node)
+                {
+                    // 忽略正在拖拽的整段积木，避免把子树放到自己身上
+                    if (!_dragSegmentElements.Contains(element) &&
+                        !_dragSegmentNodes.Contains(node))
+                        return (node, element);
+                }
+
+                current = VisualTreeHelper.GetParent(current);
+            }
+
+            return (null, null);
+        }
+
+        private FrameworkElement? FindBlockElement(BlockNode node)
+            => FindBlockElements(BlockCanvas).FirstOrDefault(e => e.Tag == node);
+
+        /// <summary>
+        /// 找落点：优先精确命中；否则找指针附近最近的积木，
+        /// 让拖离后的积木靠近链尾时也能重新接上。
+        /// </summary>
+        private (BlockNode? Node, FrameworkElement? Element) FindDropTarget(Point point)
+        {
+            var exact = FindBlockAt(point);
+            if (exact.Node != null)
+                return exact;
+
+            (BlockNode? Node, FrameworkElement? Element) best = (null, null);
+            double bestDistance = 48;
+
+            foreach (var element in FindBlockElements(BlockCanvas))
+            {
+                if (element == _dragSourceBlock ||
+                    _dragSegmentElements.Contains(element) ||
+                    element.Tag is not BlockNode node ||
+                    _dragSegmentNodes.Contains(node))
+                    continue;
+
+                try
+                {
+                    Rect rect = element.TransformToAncestor(BlockCanvas)
+                        .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+                    double dx = point.X < rect.Left ? rect.Left - point.X :
+                                point.X > rect.Right ? point.X - rect.Right : 0;
+                    double dy = point.Y < rect.Top ? rect.Top - point.Y :
+                                point.Y > rect.Bottom ? point.Y - rect.Bottom : 0;
+                    double distance = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = (node, element);
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // 元素不在同一视觉树时忽略
+                }
+            }
+
+            return best;
+        }
+
+        private static IEnumerable<FrameworkElement> FindBlockElements(DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is FrameworkElement element && element.Tag is BlockNode)
+                    yield return element;
+
+                foreach (var nested in FindBlockElements(child))
+                    yield return nested;
+            }
+        }
+        private bool IsPointerOverPalette(Point palettePoint)
+        {
+            return PalettePanel != null &&
+                   palettePoint.X >= 0 &&
+                   palettePoint.Y >= 0 &&
+                   palettePoint.X <= PalettePanel.ActualWidth &&
+                   palettePoint.Y <= PalettePanel.ActualHeight;
+        }
+
+        private void ResetManualDrag()
+        {
+            _dragTimer.Stop();
+            Mouse.Capture(null);
+            _manualDragActive = false;
+            _pendingNode = null;
+            _pendingKind = null;
+            _dragNode = null;
+            _dragSource = null;
+
+            foreach (var element in _dragSegmentElements)
+                element.Opacity = 1;
+            _dragSegmentElements.Clear();
+            _dragSegmentNodes.Clear();
+
+            if (_dragPreview != null)
+            {
+                BlockCanvas.Children.Remove(_dragPreview);
+                _dragPreview = null;
+            }
+
+            _dragSourceBlock = null;
         }
 
         private void Palette_Click(object sender, RoutedEventArgs e)
@@ -625,7 +1003,6 @@ namespace YFrame.View.UC.Toolbox
                 finally
                 {
                     _dropPending = false;
-                    _renderPending = true;
                     ScheduleRender();
                 }
             }), DispatcherPriority.Background);
@@ -674,7 +1051,6 @@ namespace YFrame.View.UC.Toolbox
                 finally
                 {
                     _dropPending = false;
-                    _renderPending = true;
                     ScheduleRender();
                 }
             }), DispatcherPriority.Background);
