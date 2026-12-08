@@ -1,0 +1,263 @@
+<UserControl x:Class="YFrame.View.UC.Toolbox.BlockProgrammingTool"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="620" d:DesignWidth="980">
+    <UserControl.Resources>
+        <Style x:Key="PaletteButton" TargetType="Button">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"
+                                              HorizontalAlignment="Left"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background"
+                                        Value="{DynamicResource CardHoverBrush}"/>
+                                <Setter TargetName="Root" Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value=".8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TopButton" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource BackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部工具栏：运行、停止、清空和状态 -->
+        <Border Grid.Row="0"
+                Grid.ColumnSpan="2"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="键盘宏 · 积木编程"
+                               FontSize="16"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock Text="运行后请切到目标窗口，再按触发键；模拟按键发送到当前前台窗口"
+                               Margin="0,3,0,0"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource TreeItemSecondaryText}"/>
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        Style="{StaticResource TopButton}"
+                        Content="▶  运行"
+                        Background="#10b981"
+                        Command="{Binding RunCommand}"/>
+
+                <Button Grid.Column="3"
+                        Style="{StaticResource TopButton}"
+                        Content="■  停止"
+                        Background="#e11d48"
+                        Command="{Binding StopCommand}"/>
+
+                <Button Grid.Column="5"
+                        Style="{StaticResource TopButton}"
+                        Content="🗑  清空"
+                        Background="{DynamicResource PanelAltBrush}"
+                        Foreground="{DynamicResource TextBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        Click="ClearCanvas_Click"/>
+
+                <Border Grid.Column="7"
+                        Padding="10,6"
+                        CornerRadius="7"
+                        Background="{DynamicResource PanelAltBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7"
+                                 Fill="{DynamicResource AccentBrush}"
+                                 VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding StatusText}"
+                                   Margin="7,0,0,0"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TreeItemSecondaryText}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- 左：积木工具箱 -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource PanelBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="14,14,14,8">
+                        <TextBlock Text="积木工具箱"
+                                   FontSize="13"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="拖到画布拼接 · 双击删除"
+                                   Margin="0,4,0,0"
+                                   FontSize="10.5"
+                                   Foreground="{DynamicResource TreeItemSecondaryText}"/>
+                    </StackPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="12,0,12,12">
+                        <StackPanel>
+                            <TextBlock Text="事件" Margin="2,10,0,2"
+                                       FontSize="10.5" FontWeight="Bold"
+                                       Foreground="#d97706"/>
+                            <Button Style="{StaticResource PaletteButton}" Tag="WhenKey"
+                                    Content="🏁  开始 · 监听键盘按下"
+                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    Click="Palette_Click"/>
+                            <Button Style="{StaticResource PaletteButton}" Tag="WhenClick"
+                                    Content="🏁  开始 · 监听鼠标点击"
+                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    Click="Palette_Click"/>
+
+                            <TextBlock Text="控制" Margin="2,12,0,2"
+                                       FontSize="10.5" FontWeight="Bold"
+                                       Foreground="#ea580c"/>
+                            <Button Style="{StaticResource PaletteButton}" Tag="Wait"
+                                    Content="⏱  等待"
+                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    Click="Palette_Click"/>
+                            <Button Style="{StaticResource PaletteButton}" Tag="Loop"
+                                    Content="🔁  循环"
+                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    Click="Palette_Click"/>
+
+                            <TextBlock Text="运算" Margin="2,12,0,2"
+                                       FontSize="10.5" FontWeight="Bold"
+                                       Foreground="#059669"/>
+                            <Button Style="{StaticResource PaletteButton}" Tag="Random"
+                                    Content="🎲  随机数"
+                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    Click="Palette_Click"/>
+
+                            <TextBlock Text="输入/输出" Margin="2,12,0,2"
+                                       FontSize="10.5" FontWeight="Bold"
+                                       Foreground="#0284c7"/>
+                            <Button Style="{StaticResource PaletteButton}" Tag="PressKey"
+                                    Content="⌨  按下按键"
+                                    PreviewMouseMove="Palette_PreviewMouseMove"
+                                    Click="Palette_Click"/>
+
+                            <Border Margin="0,16,0,0"
+                                    Padding="10"
+                                    CornerRadius="8"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1"
+                                    Background="{DynamicResource PanelAltBrush}">
+                                <TextBlock Text="示例：开始 · 当按下 1 → 循环 N 次 → 等待 1 毫秒 → 按下按键 2。单位可在等待积木中切换毫秒/秒。"
+                                           FontSize="10.5"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TreeItemSecondaryText}"/>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- 中：脚本画布 -->
+            <Grid Grid.Column="1">
+                <ScrollViewer x:Name="CanvasScroll"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              Background="{DynamicResource BackgroundBrush}">
+                    <Canvas x:Name="BlockCanvas"
+                            Width="1600"
+                            Height="1100"
+                            AllowDrop="True"
+                            Drop="BlockCanvas_Drop"
+                            DragOver="BlockCanvas_DragOver"
+                            MouseLeftButtonDown="BlockCanvas_MouseLeftButtonDown"
+                            Background="{DynamicResource PanelBrush}"/>
+                </ScrollViewer>
+
+                <TextBlock x:Name="EmptyHint"
+                           Text="画布空空如也&#10;从左侧拖出积木拼出你的程序"
+                           TextAlignment="Center"
+                           FontSize="13"
+                           LineHeight="24"
+                           Foreground="{DynamicResource TreeItemSecondaryText}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+
+                <Border HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Margin="12"
+                        Padding="10,4"
+                        CornerRadius="99"
+                        Background="{DynamicResource PanelAltBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        IsHitTestVisible="False">
+                    <TextBlock Text="脚本画布 · SCRIPTS"
+                               FontSize="10.5"
+                               FontFamily="Consolas"
+                               Foreground="{DynamicResource TreeItemSecondaryText}"/>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

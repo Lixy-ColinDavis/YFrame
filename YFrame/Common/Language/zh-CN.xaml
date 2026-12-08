@@ -108,7 +108,7 @@
     <sys:String x:Key="key_Toolbox_Hardware">硬件检查</sys:String>
     <sys:String x:Key="key_Toolbox_HardwareDesc">查看 CPU、GPU、内存、硬盘、主板、音频与显示器静态信息</sys:String>
     <sys:String x:Key="key_Toolbox_KeyboardMacro">键盘宏</sys:String>
-    <sys:String x:Key="key_Toolbox_KeyboardMacroDesc">按下 T 键后等待 1 秒，再在 0.2 秒内按随机 8-14ms 间隔连按 1</sys:String>
+    <sys:String x:Key="key_Toolbox_KeyboardMacroDesc">拖拽积木编写键盘宏，支持等待、循环、随机数、键盘触发与输入</sys:String>
     <sys:String x:Key="key_KeyboardMacro_Title">键盘宏</sys:String>
     <sys:String x:Key="key_KeyboardMacro_Subtitle">按下 T 键触发 · 等待 1 秒 · 持续 0.2 秒 · 随机 8-14ms 连按</sys:String>
     <sys:String x:Key="key_KeyboardMacro_Enable">启用监听</sys:String>

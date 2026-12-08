@@ -108,7 +108,7 @@
     <sys:String x:Key="key_Toolbox_Hardware">Hardware Check</sys:String>
     <sys:String x:Key="key_Toolbox_HardwareDesc">View static CPU, GPU, memory, disk, motherboard, audio and display info</sys:String>
     <sys:String x:Key="key_Toolbox_KeyboardMacro">Keyboard Macro</sys:String>
-    <sys:String x:Key="key_Toolbox_KeyboardMacroDesc">Press T, wait 1s, then repeat 1 at random 8-14ms intervals for 0.2s</sys:String>
+    <sys:String x:Key="key_Toolbox_KeyboardMacroDesc">Build keyboard macros with blocks: wait, loop, random, key trigger and key input</sys:String>
     <sys:String x:Key="key_KeyboardMacro_Title">Keyboard Macro</sys:String>
     <sys:String x:Key="key_KeyboardMacro_Subtitle">Press T · wait 1s · 0.2s of random 8-14ms repeats</sys:String>
     <sys:String x:Key="key_KeyboardMacro_Enable">Enable listener</sys:String>
