@@ -74,8 +74,17 @@ namespace YFrame
             DispatcherUnhandledException += OnDispatcherUnhandledException;
             using Activity? startupActivity = TelemetryService.StartActivity("app.startup");
 
-            // 更新器自身若已被新版本替换，先在这里接替，再做远端版本检查
-            await ApplyPendingUpdaterAsync();
+            // 更新器自身若已被新版本替换，先在这里接替，再做远端版本检查。
+            // 接替失败不能阻断启动：这里整体 try/catch，避免 async void 把异常抛到
+            // SynchronizationContext 导致 WPF 直接崩溃。
+            try
+            {
+                await ApplyPendingUpdaterAsync();
+            }
+            catch (Exception ex)
+            {
+                YF_Manager_Main.logger?.ErrorInfo("OnStartup", "更新器接替异常: " + ex.Message);
+            }
 
             // 恢复上次选择的主题（在创建主窗口前应用，避免启动时闪回默认主题）
             ApplySavedTheme();
@@ -577,12 +586,32 @@ namespace YFrame
 
                 // 删除安装目录（延迟删除：创建一个临时批处理脚本来自删除）
                 // 因为当前 exe 正在运行，无法直接删除自身目录
-                var batchPath = Path.Combine(Path.GetTempPath(), "YFrame_Uninstall.bat");
+
+                // 安全校验：拒绝卸载到系统盘根目录，避免 rmdir 灾难性删除
+                string installRoot = Path.GetFullPath(installPath).TrimEnd('\\');
+                string systemRoot = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "";
+                if (string.Equals(installRoot, systemRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!isQuiet)
+                        MessageBox.Show("拒绝卸载：安装目录不能是系统盘根目录。", "YFrame 卸载",
+                            MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                // 对批处理元字符转义，避免安装路径含 & | ^ % 等特殊字符时被命令注入
+                string escapedInstallPath = installRoot.Replace("&", "^&").Replace("|", "^|")
+                    .Replace("^", "^^").Replace("%", "%%");
+                string escapedExePath = exePath.Replace("&", "^&").Replace("|", "^|")
+                    .Replace("^", "^^").Replace("%", "%%");
+
+                // 使用 GUID 后缀避免多实例并发卸载时固定文件名互相覆盖
+                var batchPath = Path.Combine(Path.GetTempPath(),
+                    $"YFrame_Uninstall_{Guid.NewGuid():N}.bat");
                 var batchContent = $"@echo off{Environment.NewLine}" +
                     $":loop{Environment.NewLine}" +
                     $"timeout /t 1 /nobreak >nul{Environment.NewLine}" +
-                    $"if exist \"{exePath}\" goto loop{Environment.NewLine}" +
-                    $"rmdir /s /q \"{installPath}\"{Environment.NewLine}" +
+                    $"if exist \"{escapedExePath}\" goto loop{Environment.NewLine}" +
+                    $"rmdir /s /q \"{escapedInstallPath}\"{Environment.NewLine}" +
                     $"del \"%~f0\"{Environment.NewLine}";
 
                 File.WriteAllText(batchPath, batchContent);
@@ -596,7 +625,12 @@ namespace YFrame
                     CreateNoWindow = true,
                     WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
                 };
-                System.Diagnostics.Process.Start(psi);
+                using (System.Diagnostics.Process? process = System.Diagnostics.Process.Start(psi))
+                {
+                    // 不等待：卸载批处理在后台自删除安装目录；显式释放进程句柄
+                    if (process != null)
+                        process.Dispose();
+                }
 
                 if (!isQuiet)
                 {

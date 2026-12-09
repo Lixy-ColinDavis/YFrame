@@ -84,8 +84,13 @@ namespace YFrame.View.PluginHost
             }
             catch (Exception ex)
             {
+                // TargetInvocationException 只暴露「调用目标抛异常」这一句，
+                // 真正原因在 InnerException；展开后记录，便于定位插件构造失败原因。
+                Exception real = ex;
+                while (real is System.Reflection.TargetInvocationException && real.InnerException != null)
+                    real = real.InnerException;
                 _logger.ErrorInfo("WpfPluginViewFactory.Create",
-                    $"{descriptor.Id}: {ex.Message}");
+                    $"{descriptor.Id}: {real.GetType().Name}: {real.Message}");
                 return null;
             }
         }

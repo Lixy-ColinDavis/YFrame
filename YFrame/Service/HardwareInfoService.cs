@@ -171,10 +171,13 @@ namespace YFrame.Service
                     DeviceLocator = Text(obj, "DeviceLocator")
                 });
 
+            // 用 decimal 累加规避多根大内存条的 ulong 环绕；求和后安全转回 ulong。
+            // 注意：直接 Sum(ulong) 在 unchecked 下溢出会环绕成错误的小值，故必须经 decimal。
+            decimal totalBytes = modules.Sum(m => (decimal)m.CapacityBytes);
             return new MemorySnapshot
             {
                 Modules = modules,
-                TotalBytes = (ulong)modules.Sum(m => (decimal)m.CapacityBytes)
+                TotalBytes = (ulong)totalBytes
             };
         }
 

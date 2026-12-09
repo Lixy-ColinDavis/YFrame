@@ -212,13 +212,29 @@ namespace YFrame.Service
             return true;
         }
 
-        /// <summary>插件 ZIP 只允许 HTTPS 地址。</summary>
+        /// <summary>允许的插件下载主机白名单（与清单 COS 域名一致）。</summary>
+        /// <remarks>即便清单已验签，仍收紧下载源，防止签名私钥泄露后被指向任意主机。</remarks>
+        private static readonly HashSet<string> AllowedDownloadHosts =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                "yfcos-1256976024.cos.ap-beijing.myqcloud.com"
+            };
+
+        /// <summary>插件 ZIP 只允许 HTTPS 地址，且主机必须在受信白名单内。</summary>
         /// <param name="downloadUrl">下载地址</param>
         private static void ValidateDownloadUrl(string downloadUrl)
         {
             if (!Uri.TryCreate(downloadUrl, UriKind.Absolute, out Uri? uri) ||
                 !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("插件下载地址必须使用 HTTPS。");
+
+            // 拒绝 userinfo 混淆（如 https://evil@good.com/...），避免绕过主机校验
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+                throw new InvalidDataException("插件下载地址不允许包含用户信息。");
+
+            // 下载主机必须命中白名单，防止签名私钥泄露后指向任意主机
+            if (!AllowedDownloadHosts.Contains(uri.Host))
+                throw new InvalidDataException($"插件下载主机不受信任：{uri.Host}");
         }
 
         /// <summary>
@@ -384,13 +400,18 @@ namespace YFrame.Service
             if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri))
                 return baseUrl;
 
-            // 地址未显式指定端口时，补上配置的插件服务器端口
-            if (uri.IsDefaultPort)
+            // 仅当原始地址未显式携带端口时才补端口。
+            // 不能依赖 uri.IsDefaultPort：它判断「是否等于协议默认端口」（http:80/https:443），
+            // 会把显式的 http://host:80 或 https://host 误判为缺端口而改写成 9000。
+            bool hasExplicitPort = uri.Authority.LastIndexOf(':') > uri.Authority.LastIndexOf(']');
+            if (!hasExplicitPort)
             {
                 var portNum = int.TryParse(port, out var p) ? p : 9000;
-                return $"{uri.Scheme}://{uri.Host}:{portNum}{uri.AbsolutePath}".TrimEnd('/');
+                // 用 UriBuilder 正确处理 IPv6 字面量方括号、查询串与路径
+                var builder = new UriBuilder(uri) { Port = portNum };
+                return (builder.Uri.GetLeftPart(UriPartial.Authority) + builder.Uri.PathAndQuery).TrimEnd('/');
             }
-            return baseUrl;
+            return baseUrl.TrimEnd('/');
         }
 
         /// <summary>
