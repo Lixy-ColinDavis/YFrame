@@ -610,7 +610,7 @@ namespace YFrame.ViewModel.Toolbox
             IsRunning = false;
             StatusText = "已停止";
             OnPropertyChanged(nameof(IsExecuting));
-            AddLog("err", "⏹ 已停止全部脚本");
+            AddLog("sys", "⏹ 已停止全部脚本");
         }
 
         /// <summary>画布点击触发 when_click 脚本。</summary>
