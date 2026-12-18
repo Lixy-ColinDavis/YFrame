@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using YF_Manager;
@@ -74,8 +75,17 @@ namespace YFrame
             DispatcherUnhandledException += OnDispatcherUnhandledException;
             using Activity? startupActivity = TelemetryService.StartActivity("app.startup");
 
-            // 更新器自身若已被新版本替换，先在这里接替，再做远端版本检查
-            await ApplyPendingUpdaterAsync();
+            // 更新器自身若已被新版本替换，先在这里接替，再做远端版本检查。
+            // 接替失败不能阻断启动：这里整体 try/catch，避免 async void 把异常抛到
+            // SynchronizationContext 导致 WPF 直接崩溃。
+            try
+            {
+                await ApplyPendingUpdaterAsync();
+            }
+            catch (Exception ex)
+            {
+                YF_Manager_Main.logger?.ErrorInfo("OnStartup", "更新器接替异常: " + ex.Message);
+            }
 
             // 恢复上次选择的主题（在创建主窗口前应用，避免启动时闪回默认主题）
             ApplySavedTheme();
@@ -526,8 +536,23 @@ namespace YFrame
         {
             // 获取当前可执行文件所在目录作为安装路径
             var installPath = AppDomain.CurrentDomain.BaseDirectory;
-            var exePath = Path.Combine(installPath, "YFrame.exe");
             bool isQuiet = args.Contains("--quiet") || args.Contains("-quiet");
+
+            // 用户资产目录：卸载只删框架文件，这些目录必须先搬到安装目录之外。
+            // 插件 DLL 可能仍被当前进程加载，无法在进程内移动，因此交给退出后的脚本处理。
+            string localAppData = Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData);
+
+            // 极少数受限账户下 LocalApplicationData 可能为空，此时退回临时目录，
+            // 保证备份路径始终是绝对路径，不会被解析到当前工作目录。
+            if (string.IsNullOrWhiteSpace(localAppData))
+                localAppData = Path.GetTempPath();
+
+            string preservedRoot = Path.Combine(
+                localAppData,
+                "YFrame",
+                "UninstallBackup",
+                DateTime.Now.ToString("yyyyMMdd-HHmmss"));
 
             try
             {
@@ -535,10 +560,14 @@ namespace YFrame
                 if (!isQuiet)
                 {
                     var result = MessageBox.Show(
-                        "确定要卸载 YFrame 工具集吗？\n\n这将删除所有框架文件。\n安装的插件将保留在配置目录中。",
+                        "确定要卸载 YFrame 工具集吗？\n\n" +
+                        "将删除框架文件，并把以下用户数据移动到备份目录：\n" +
+                        "Config（配置 / 工作流 / 脚本）、plugins（已安装插件）、Log（日志）、File（用户文件）。\n\n" +
+                        $"备份位置：{preservedRoot}\n" +
+                        "框架文件删除后不可恢复。",
                         "YFrame 卸载",
                         MessageBoxButton.YesNo,
-                        MessageBoxImage.Question,
+                        MessageBoxImage.Warning,
                         MessageBoxResult.No);
 
                     if (result != MessageBoxResult.Yes)
@@ -577,33 +606,94 @@ namespace YFrame
 
                 // 删除安装目录（延迟删除：创建一个临时批处理脚本来自删除）
                 // 因为当前 exe 正在运行，无法直接删除自身目录
-                var batchPath = Path.Combine(Path.GetTempPath(), "YFrame_Uninstall.bat");
-                var batchContent = $"@echo off{Environment.NewLine}" +
-                    $":loop{Environment.NewLine}" +
-                    $"timeout /t 1 /nobreak >nul{Environment.NewLine}" +
-                    $"if exist \"{exePath}\" goto loop{Environment.NewLine}" +
-                    $"rmdir /s /q \"{installPath}\"{Environment.NewLine}" +
-                    $"del \"%~f0\"{Environment.NewLine}";
 
-                File.WriteAllText(batchPath, batchContent);
+                // 安全校验：拒绝卸载到系统盘根目录，避免 rmdir 灾难性删除
+                string installRoot = Path.GetFullPath(installPath).TrimEnd('\\');
+                string systemRoot = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "";
+                if (string.Equals(installRoot, systemRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!isQuiet)
+                        MessageBox.Show("拒绝卸载：安装目录不能是系统盘根目录。", "YFrame 卸载",
+                            MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                // 批处理本身保持纯 ASCII，安装路径与备份路径通过命令行参数传入：
+                // 1) 避免 .bat 的 UTF-8/GBK 编码差异导致中文路径乱码（cmd 按当前代码页解析脚本）；
+                // 2) 避免把路径拼进脚本体后被 cmd 二次解析（& | ^ % 等元字符）。
+                // 任一用户目录搬移失败都会跳转 :abort，保留安装目录，绝不在备份未完成时 rmdir。
+                const string batchContent = """
+@echo off
+setlocal
+set "INSTALL=%~1"
+set "PRESERVE=%~2"
+set /a WAIT_SECONDS=0
+:wait_exit
+tasklist /FI "IMAGENAME eq YFrame.exe" 2>nul | find /I "YFrame.exe" >nul
+if errorlevel 1 goto app_exited
+set /a WAIT_SECONDS+=1
+if %WAIT_SECONDS% GEQ 60 goto abort
+timeout /t 1 /nobreak >nul
+goto wait_exit
+:app_exited
+if exist "%PRESERVE%" goto preserve_ready
+mkdir "%PRESERVE%" >nul 2>nul || goto abort
+:preserve_ready
+if not exist "%INSTALL%\Config" goto skip_config
+if exist "%PRESERVE%\Config" goto abort
+move /y "%INSTALL%\Config" "%PRESERVE%\Config" >nul || goto abort
+:skip_config
+if not exist "%INSTALL%\plugins" goto skip_plugins
+if exist "%PRESERVE%\plugins" goto abort
+move /y "%INSTALL%\plugins" "%PRESERVE%\plugins" >nul || goto abort
+:skip_plugins
+if not exist "%INSTALL%\Log" goto skip_log
+if exist "%PRESERVE%\Log" goto abort
+move /y "%INSTALL%\Log" "%PRESERVE%\Log" >nul || goto abort
+:skip_log
+if not exist "%INSTALL%\File" goto skip_file
+if exist "%PRESERVE%\File" goto abort
+move /y "%INSTALL%\File" "%PRESERVE%\File" >nul || goto abort
+:skip_file
+rmdir /s /q "%INSTALL%"
+goto end
+:abort
+:end
+del "%~f0"
+""";
+
+                // 使用 GUID 后缀避免多实例并发卸载时固定文件名互相覆盖
+                var batchPath = Path.Combine(Path.GetTempPath(),
+                    $"YFrame_Uninstall_{Guid.NewGuid():N}.bat");
+                File.WriteAllText(batchPath, batchContent, new UTF8Encoding(false));
 
                 // 启动批处理并以隐藏窗口运行
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = $"/c \"{batchPath}\"",
+                    // 参数依次为：安装目录、用户数据备份目录；脚本内用 %~1 / %~2 取用
+                    Arguments = $"/c \"\"{batchPath}\" \"{installRoot}\" \"{preservedRoot}\"\"",
                     UseShellExecute = true,
                     CreateNoWindow = true,
                     WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
                 };
-                System.Diagnostics.Process.Start(psi);
+                using (System.Diagnostics.Process? process = System.Diagnostics.Process.Start(psi))
+                {
+                    // 不等待：卸载批处理在后台自删除安装目录；显式释放进程句柄
+                    if (process != null)
+                        process.Dispose();
+                }
 
                 if (!isQuiet)
                 {
+                    // 脚本在主程序退出后才执行，这里只能提示“已开始”，不能宣称已删完；
+                    // 同时给出备份路径与残留时的处理办法，避免用户误以为数据已丢失。
                     MessageBox.Show(
-                        "YFrame 工具集已成功卸载。\n" +
-                        "快捷方式和注册表信息已清除。\n" +
-                        "安装目录将在下次系统启动后自动删除。",
+                        "YFrame 工具集已开始卸载。\n" +
+                        "快捷方式和注册表信息已清除。\n\n" +
+                        "框架文件将在主程序退出后删除；用户数据（Config、plugins、Log、File）\n" +
+                        $"将移动到：{preservedRoot}\n\n" +
+                        "若安装目录仍有残留，请以管理员身份重新运行：YFrame.exe --uninstall --quiet",
                         "卸载完成",
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);

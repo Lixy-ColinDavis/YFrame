@@ -121,6 +121,26 @@ public partial class MainWindow : Window
         return Cos_UpdateDefaults.ManifestUrl(environment);
     }
 
+    /// <summary>
+    /// 解析启动参数 --force；存在该参数时表示强制增量更新（即使本地已是最新版）。
+    /// </summary>
+    private static bool ResolveForce()
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--force", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            const string prefix = "--force=";
+            if (args[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                bool.TryParse(args[i].Substring(prefix.Length), out bool value))
+                return value;
+        }
+
+        return false;
+    }
+
     /// <summary>窗口显示后自动开始更新。</summary>
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
@@ -130,9 +150,11 @@ public partial class MainWindow : Window
         try
         {
             string environment = ResolveEnvironment();
+            bool force = ResolveForce();
             var runner = new UpdateRunner(
                 manifestUrl: ResolveManifestUrl(environment),
                 environment: environment,
+                force: force,
                 logger: _logger);
             var progress = new Progress<UpdateProgress>(item =>
             {

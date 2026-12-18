@@ -58,6 +58,7 @@ namespace YFrame.Tests.YFrame.ViewModel
             public void Shutdown() { }
             public void ShowDialog(Window window) { }
             public void ShowAboutDialog() { }
+            public void ShowCheckUpdateDialog() { }
             public void ShowPluginManagerDialog() { }
             public void DragWindow(DependencyObject source) { }
             public string? FindResourceString(string key) => null;

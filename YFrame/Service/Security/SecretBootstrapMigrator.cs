@@ -48,10 +48,10 @@ public static class SecretBootstrapMigrator
                 "SecretBootstrap",
                 "检测到安装/更新引导文件，已写入当前用户 DPAPI 配置");
 
-            // 按用户安装时程序目录可写，迁移后删除引导文件；
-            // 按机器安装（Program Files）时保留，供其他用户首次迁移。
-            if (IsPerUserInstall())
-                TryDeleteBootstrap(bootstrapPath);
+            // 明文引导文件一旦迁移成功就必须删除，避免密钥长期以明文落盘。
+            // 即便按机器安装（Program Files）目录通常只读、删除可能失败，
+            // 也应尽力删除而非有意保留明文；删除失败会在下次启动再次尝试。
+            TryDeleteBootstrap(bootstrapPath);
 
             return true;
         }
@@ -61,17 +61,6 @@ public static class SecretBootstrapMigrator
             YF_Manager_Main.logger?.ErrorInfo("SecretBootstrap", ex.Message);
             return false;
         }
-    }
-
-    /// <summary>判断程序是否位于当前用户的 LocalAppData 下。</summary>
-    private static bool IsPerUserInstall()
-    {
-        string baseDir = AppContext.BaseDirectory;
-        string localAppData = Environment.GetFolderPath(
-            Environment.SpecialFolder.LocalApplicationData);
-
-        return !string.IsNullOrWhiteSpace(localAppData)
-               && baseDir.StartsWith(localAppData, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>删除引导文件；失败时保留，避免影响下一次启动。</summary>

@@ -133,8 +133,9 @@ public static class UpdateService
     /// 启动根目录下的 YFrame.update.exe。
     /// </summary>
     /// <param name="error">启动失败时的错误说明</param>
+    /// <param name="force">是否强制增量更新（即使本地已是最新版本）</param>
     /// <returns>是否成功启动</returns>
-    public static bool TryStartUpdater(out string error)
+    public static bool TryStartUpdater(out string error, bool force = false)
     {
         error = string.Empty;
         string updaterPath = Path.Combine(AppContext.BaseDirectory, "YFrame.update.exe");
@@ -156,6 +157,9 @@ public static class UpdateService
             startInfo.ArgumentList.Add(Config.Env);
             startInfo.ArgumentList.Add("--manifest");
             startInfo.ArgumentList.Add(Config.UpdateVersionUrl);
+            // 强制增量更新：透传 --force，让更新器跳过“已是最新版本”的短路
+            if (force)
+                startInfo.ArgumentList.Add("--force");
             Process.Start(startInfo);
             return true;
         }

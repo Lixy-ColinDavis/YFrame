@@ -29,6 +29,9 @@ public interface IWindowService
     /// <summary>显示关于窗口。</summary>
     void ShowAboutDialog();
 
+    /// <summary>显示检查更新窗口。</summary>
+    void ShowCheckUpdateDialog();
+
     /// <summary>显示插件管理器窗口。</summary>
     void ShowPluginManagerDialog();
 
