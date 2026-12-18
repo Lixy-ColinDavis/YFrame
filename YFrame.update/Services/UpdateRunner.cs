@@ -196,12 +196,34 @@ public sealed class UpdateRunner
             _logger.Info($"备份完成；目录={backupDirectory}；待替换={filesToReplace.Count}；待删除={filesToRemove.Count}");
 
             Report(progress, 82, "替换文件", $"正在更新 {filesToReplace.Count} 个文件...");
-            ReplaceFiles(stagingDirectory, filesToReplace);
-            _logger.Info($"文件替换完成；数量={filesToReplace.Count}");
+            try
+            {
+                ReplaceFiles(stagingDirectory, filesToReplace);
+                _logger.Info($"文件替换完成；数量={filesToReplace.Count}");
 
-            Report(progress, 92, "删除旧文件", $"正在处理 {filesToRemove.Count} 个已删除文件...");
-            DeleteRemovedFiles(filesToRemove);
-            _logger.Info($"已删除文件处理完成；数量={filesToRemove.Count}");
+                Report(progress, 92, "删除旧文件", $"正在处理 {filesToRemove.Count} 个已删除文件...");
+                DeleteRemovedFiles(filesToRemove);
+                _logger.Info($"已删除文件处理完成；数量={filesToRemove.Count}");
+            }
+            catch (Exception ex)
+            {
+                // 替换/删除中途失败会让安装目录处于“新旧文件混合”的不可运行状态，
+                // 必须立即用本次备份还原；回滚失败时保留原始异常并提示备份位置，
+                // 由用户或下次启动手工恢复，绝不能让备份只做记录不参与恢复。
+                _logger.Error("更新写入失败，开始从备份回滚", ex);
+                try
+                {
+                    RestoreFromBackup(backupDirectory, filesToReplace, filesToRemove);
+                    _logger.Info($"回滚完成，安装目录已恢复到更新前状态；备份目录={backupDirectory}");
+                }
+                catch (Exception rollbackEx)
+                {
+                    _logger.Error(
+                        $"回滚未完全成功，请用备份目录手工恢复：{backupDirectory}", rollbackEx);
+                }
+
+                throw;
+            }
 
             // 更新已成功，删除整个 Backup 目录（含历史残留），避免长期占用磁盘
             Report(progress, 96, "清理备份", "更新成功，正在删除备份目录...");
@@ -527,6 +549,59 @@ public sealed class UpdateRunner
             if (File.Exists(target))
                 File.Delete(target);
         }
+    }
+
+    /// <summary>
+    /// 更新写入失败时，用本次备份把安装目录还原到更新前状态。
+    /// 备份中存在的文件复制回原位；备份中不存在的文件视为本次新增，直接删除。
+    /// 单个文件回滚失败不会中断其余文件，全部处理完后统一抛出以便调用方记录。
+    /// </summary>
+    /// <param name="backupDirectory">本次更新的备份目录</param>
+    /// <param name="replacedFiles">本次计划替换的相对路径集合</param>
+    /// <param name="removedFiles">本次计划删除的相对路径集合</param>
+    private void RestoreFromBackup(
+        string backupDirectory, List<string> replacedFiles, List<string> removedFiles)
+    {
+        var failures = new List<Exception>();
+
+        // 替换与删除的并集才是本次可能改动的全部文件；去重避免同一路径回滚两次
+        foreach (string relativePath in replacedFiles.Concat(removedFiles)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                string normalized = NormalizeRelativePath(relativePath);
+                string target = SafeCombine(_appRoot, normalized);
+                string backupFile = SafeCombine(backupDirectory, normalized);
+
+                // 先清掉替换中断时残留的临时文件，避免它阻止后续复制或留下脏文件
+                string temporaryTarget = target + ".yfupdate.tmp";
+                if (File.Exists(temporaryTarget))
+                    File.Delete(temporaryTarget);
+
+                if (File.Exists(backupFile))
+                {
+                    string? directory = Path.GetDirectoryName(target);
+                    if (!string.IsNullOrEmpty(directory))
+                        Directory.CreateDirectory(directory);
+
+                    File.Copy(backupFile, target, overwrite: true);
+                }
+                else if (File.Exists(target))
+                {
+                    // 备份里没有说明更新前该文件不存在（本次新增），回滚时删除
+                    File.Delete(target);
+                }
+            }
+            catch (Exception ex)
+            {
+                failures.Add(new IOException($"回滚失败：{relativePath}", ex));
+                _logger.Error($"回滚失败：{relativePath}", ex);
+            }
+        }
+
+        if (failures.Count > 0)
+            throw new AggregateException($"回滚未完全成功（{failures.Count} 个文件）", failures);
     }
 
     /// <summary>判断路径是否为正式/待接替更新器文件。</summary>
