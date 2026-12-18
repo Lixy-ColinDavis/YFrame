@@ -271,8 +271,9 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 
 ### 7.1 Shell
 
-- `WindowStyle=None` + `AllowsTransparency=True` + `WindowChrome`；
-- 圆角窗口、无边框、拖拽标题栏；
+- `WindowStyle=None` + `WindowChrome`，主窗口不启用 `AllowsTransparency`（分层窗口只能软件渲染，会导致全屏/窗口化切换分步覆盖）；
+- 圆角窗口（Windows 11 用 DWM 原生圆角，Windows 10 回退窗口区域裁剪）、无边框、拖拽标题栏；
+- 全屏/窗口化切换用 `View/WindowSnapshotOverlay` 快照遮罩 + DWM cloak 过渡，等新画面渲染完成后再一次性显示，避免“先左上、后右侧”的分步覆盖；
 - 三栏：左侧插件/工具箱，中间工作区，右侧日志/性能；
 - 顶部工具栏：热键、日志目录、屏幕缩放；
 - 首页四卡手风琴；

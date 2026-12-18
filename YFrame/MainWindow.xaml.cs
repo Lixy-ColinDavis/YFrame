@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
 using YFrame.ViewModel;
+using YFrame.View;
 using YFrame.View.PluginHost;
 using YFrame.View.Toolbox;
 
@@ -56,6 +57,18 @@ namespace YFrame
         // SetWindowPos 标志：不调整 Z 序
         private const uint SWP_NOZORDER = 0x0004;
 
+        // DWM 窗口属性：窗口圆角偏好（Windows 11）
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+
+        // DWM 窗口属性：隐藏窗口开关（cloak）；用于全屏切换时在后台完成新画面渲染
+        private const int DWMWA_CLOAK = 13;
+
+        // DWM 圆角偏好：不做圆角（全屏时使用）
+        private const int DWMWCP_DONOTROUND = 1;
+
+        // DWM 圆角偏好：标准圆角（窗口化时使用）
+        private const int DWMWCP_ROUND = 2;
+
         /// <summary>
         /// 获取窗口的屏幕矩形区域
         /// </summary>
@@ -97,10 +110,73 @@ namespace YFrame
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
+        /// <summary>
+        /// 设置 DWM 窗口属性（用于 Windows 11 原生圆角）
+        /// </summary>
+        /// <param name="hwnd">窗口句柄</param>
+        /// <param name="attribute">属性编号</param>
+        /// <param name="value">属性值</param>
+        /// <param name="size">属性值字节数</param>
+        /// <returns>HRESULT，0 表示成功</returns>
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        /// <summary>
+        /// 设置窗口裁剪区域
+        /// </summary>
+        /// <param name="hWnd">窗口句柄</param>
+        /// <param name="hRgn">区域句柄；IntPtr.Zero 表示取消裁剪</param>
+        /// <param name="bRedraw">是否立即重绘窗口</param>
+        /// <returns>成功返回非零值</returns>
+        [DllImport("user32.dll")]
+        private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+        /// <summary>
+        /// 创建圆角矩形区域（Windows 10 圆角回退方案）
+        /// </summary>
+        /// <param name="x1">左上角 X</param>
+        /// <param name="y1">左上角 Y</param>
+        /// <param name="x2">右下角 X</param>
+        /// <param name="y2">右下角 Y</param>
+        /// <param name="widthEllipse">圆角椭圆宽度（直径）</param>
+        /// <param name="heightEllipse">圆角椭圆高度（直径）</param>
+        /// <returns>区域句柄</returns>
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int widthEllipse, int heightEllipse);
+
+        /// <summary>
+        /// 删除 GDI 对象（区域设置失败时释放临时区域）
+        /// </summary>
+        /// <param name="hObject">GDI 对象句柄</param>
+        /// <returns>是否成功</returns>
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
         #endregion
 
         // 是否处于全屏状态
         private bool _isFullScreen;
+
+        // 是否使用 Windows 11 的 DWM 原生圆角；为 false 时回退到窗口区域裁剪
+        private bool _useDwmRoundedCorners;
+
+        // 全屏切换过渡遮罩：在重绘完成前盖住旧画面，避免分步覆盖
+        private WindowSnapshotOverlay? _snapshotOverlay;
+
+        // 是否正处于遮罩过渡中（等待新画面渲染完成）
+        private bool _isTransitionMasking;
+
+        // 过渡期间还需等待的渲染帧数
+        private int _transitionFramesLeft;
+
+        // 过渡渲染帧回调；保存引用以便取消订阅
+        private EventHandler? _transitionRenderingHandler;
+
+        // 过渡兜底定时器：极端情况下保证遮罩一定会解除
+        private DispatcherTimer? _transitionTimeoutTimer;
+
+        // 是否正在执行全屏/窗口化窗口矩形切换；期间 DPI 变化不执行居中逻辑
+        private bool _isApplyingToggleBounds;
 
         // 进入全屏前的窗口位置和大小（物理像素，用于退出全屏时恢复，兼容 DPI 缩放）
         private RECT _restoreBounds;
@@ -155,10 +231,6 @@ namespace YFrame
 
             viewModel.Init();
 
-            // 圆角窗口外壳需要按实际尺寸裁剪，否则标题栏/内容会溢出圆角
-            WindowFrame.SizeChanged += (_, _) => UpdateWindowClip();
-            UpdateWindowClip();
-
             // 首次显示后按实际 DPI 重新居中（OnSourceInitialized 阶段 DPI 可能尚未就绪）
             Loaded += (_, _) => CenterOnWorkArea();
 
@@ -196,6 +268,11 @@ namespace YFrame
         {
             _pluginService.PluginActivated -= OnPluginActivated;
             _viewModel.Toolbox.ToolViewChanged -= OnToolViewChanged;
+
+            // 清理全屏过渡遮罩，避免窗口关闭后残留顶层窗口或未解除的渲染订阅
+            EndTransitionReveal();
+            _snapshotOverlay?.Dispose();
+            _snapshotOverlay = null;
         }
 
         /// <summary>
@@ -240,22 +317,204 @@ namespace YFrame
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
         {
             base.OnDpiChanged(oldDpi, newDpi);
-            CenterOnWorkArea();
+
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero && (_isApplyingToggleBounds || _isFullScreen))
+            {
+                // 全屏切换过程中或全屏状态下发生 DPI 变化时不能重新居中，否则会破坏全屏矩形；
+                // 这里按当前切换目标重新应用窗口矩形
+                if (_isFullScreen)
+                    ApplyFullScreenBounds(handle);
+                else
+                    ApplySavedBounds(handle);
+            }
+            else
+            {
+                // 普通窗口跨显示器后按新的工作区重新居中
+                CenterOnWorkArea();
+            }
+
+            // DPI 变化后 Windows 10 区域回退方案的圆角半径与窗口尺寸都需要重算
+            UpdateWindowCornerStyle();
         }
 
         /// <summary>
-        /// 按窗口当前尺寸生成圆角裁剪区域；全屏时使用直角避免边缘留白
+        /// 将主窗口铺满其当前所在监视器（含任务栏区域）。
         /// </summary>
-        private void UpdateWindowClip()
+        /// <param name="handle">窗口句柄</param>
+        /// <returns>监视器信息有效并完成设置返回 true</returns>
+        private bool ApplyFullScreenBounds(IntPtr handle)
         {
-            if (WindowFrame.ActualWidth <= 0 || WindowFrame.ActualHeight <= 0)
+            var monitor = MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST);
+            var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf(typeof(MONITORINFO)) };
+            if (!GetMonitorInfo(monitor, ref mi))
+                return false;
+
+            return SetWindowPos(handle, IntPtr.Zero,
+                mi.rcMonitor.Left, mi.rcMonitor.Top,
+                mi.rcMonitor.Right - mi.rcMonitor.Left,
+                mi.rcMonitor.Bottom - mi.rcMonitor.Top,
+                SWP_NOZORDER);
+        }
+
+        /// <summary>
+        /// 将主窗口恢复到进入全屏前保存的物理像素矩形。
+        /// </summary>
+        /// <param name="handle">窗口句柄</param>
+        private void ApplySavedBounds(IntPtr handle)
+        {
+            SetWindowPos(handle, IntPtr.Zero,
+                _restoreBounds.Left, _restoreBounds.Top,
+                _restoreBounds.Right - _restoreBounds.Left,
+                _restoreBounds.Bottom - _restoreBounds.Top,
+                SWP_NOZORDER);
+        }
+
+        /// <summary>
+        /// 设置或取消 DWM 窗口隐藏（cloak）；隐藏后窗口不参与桌面绘制，但仍能正常布局和渲染。
+        /// </summary>
+        /// <param name="handle">窗口句柄</param>
+        /// <param name="cloak">true 隐藏，false 恢复显示</param>
+        /// <returns>DWM 调用成功返回 true</returns>
+        private static bool TrySetWindowCloak(IntPtr handle, bool cloak)
+        {
+            int value = cloak ? 1 : 0;
+            return DwmSetWindowAttribute(handle, DWMWA_CLOAK, ref value, sizeof(int)) == 0;
+        }
+
+        /// <summary>
+        /// 开始过渡收尾：等待新画面至少渲染一帧后，再移除遮罩并解除窗口隐藏。
+        /// </summary>
+        private void BeginTransitionReveal()
+        {
+            _isTransitionMasking = true;
+            _transitionFramesLeft = 2;
+
+            if (_transitionRenderingHandler == null)
+                _transitionRenderingHandler = OnTransitionRendering;
+
+            // 先强制完成新尺寸下的布局，保证接下来渲染的就是全屏后的画面
+            UpdateLayout();
+            CompositionTarget.Rendering += _transitionRenderingHandler;
+
+            // 兜底定时器：即使收不到渲染帧，也要解除遮罩，避免界面一直被挡住
+            _transitionTimeoutTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _transitionTimeoutTimer.Tick -= OnTransitionTimeout;
+            _transitionTimeoutTimer.Tick += OnTransitionTimeout;
+            _transitionTimeoutTimer.Stop();
+            _transitionTimeoutTimer.Start();
+        }
+
+        /// <summary>
+        /// 渲染帧回调：等待足够帧数后结束过渡。
+        /// </summary>
+        private void OnTransitionRendering(object? sender, EventArgs e)
+        {
+            if (!_isTransitionMasking)
                 return;
 
-            double radius = _isFullScreen ? 0 : WindowCornerRadius;
-            WindowFrame.CornerRadius = new CornerRadius(radius);
-            WindowFrame.Clip = new RectangleGeometry(
-                new Rect(0, 0, WindowFrame.ActualWidth, WindowFrame.ActualHeight),
-                radius, radius);
+            if (--_transitionFramesLeft > 0)
+                return;
+
+            EndTransitionReveal();
+        }
+
+        /// <summary>
+        /// 过渡兜底定时器回调。
+        /// </summary>
+        private void OnTransitionTimeout(object? sender, EventArgs e)
+            => EndTransitionReveal();
+
+        /// <summary>
+        /// 结束过渡：隐藏遮罩并解除窗口隐藏，让已渲染好的新画面直接显示。
+        /// </summary>
+        private void EndTransitionReveal()
+        {
+            if (!_isTransitionMasking)
+                return;
+
+            _isTransitionMasking = false;
+            _transitionFramesLeft = 0;
+
+            if (_transitionRenderingHandler != null)
+                CompositionTarget.Rendering -= _transitionRenderingHandler;
+            _transitionTimeoutTimer?.Stop();
+
+            // 同一 UI 轮次内先隐藏遮罩、再解除窗口隐藏，下一帧直接呈现完整新画面
+            _snapshotOverlay?.Hide();
+
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero)
+                TrySetWindowCloak(handle, false);
+        }
+
+        /// <summary>
+        /// 初始化主窗口圆角方案：Windows 11 使用 DWM 原生圆角，低版本回退为窗口区域裁剪
+        /// </summary>
+        private void InitializeWindowCorners()
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero)
+                return;
+
+            // Windows 11（内部版本 22000+）支持 DWM 原生圆角，失败时自动回退到区域裁剪
+            if (Environment.OSVersion.Version.Build >= 22000)
+            {
+                int preference = DWMWCP_ROUND;
+                _useDwmRoundedCorners = DwmSetWindowAttribute(
+                    handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int)) == 0;
+            }
+
+            if (!_useDwmRoundedCorners)
+            {
+                // 旧系统回退方案：窗口尺寸变化时按物理像素重新设置圆角区域
+                SizeChanged += (_, _) => UpdateWindowCornerStyle();
+            }
+
+            UpdateWindowCornerStyle();
+        }
+
+        /// <summary>
+        /// 应用窗口圆角外观：窗口化时显示圆角，全屏时不显示圆角
+        /// </summary>
+        private void UpdateWindowCornerStyle()
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero)
+                return;
+
+            if (_useDwmRoundedCorners)
+            {
+                // Windows 11：通过 DWM 原生圆角绘制；全屏铺满显示器时关闭圆角
+                int preference = _isFullScreen ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
+                DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+                return;
+            }
+
+            if (_isFullScreen)
+            {
+                // 全屏时取消窗口区域裁剪，让窗口铺满整个显示器
+                SetWindowRgn(handle, IntPtr.Zero, true);
+                return;
+            }
+
+            if (!GetWindowRect(handle, out RECT rect))
+                return;
+
+            // 圆角半径从 DIP 换算为物理像素，保证高 DPI 下与设计稿一致
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int radius = (int)Math.Round(WindowCornerRadius * dpi.DpiScaleX);
+            int width = rect.Right - rect.Left;
+            int height = rect.Bottom - rect.Top;
+
+            // CreateRoundRectRgn 的右/下边界是开区间，+1 保证区域覆盖整个窗口
+            IntPtr region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+            if (region == IntPtr.Zero)
+                return;
+
+            // SetWindowRgn 成功后区域归系统所有；失败时需要自行释放，避免 GDI 句柄泄漏
+            if (SetWindowRgn(handle, region, true) == 0)
+                DeleteObject(region);
         }
 
         /// <summary>
@@ -274,43 +533,78 @@ namespace YFrame
 
         /// <summary>
         /// 切换全屏显示：进入/退出全屏
-        /// 无边框 + AllowsTransparency=True 时，用 Win32 SetWindowPos 覆盖到监视器完整区域实现真全屏
+        /// 无边框窗口通过 WindowChrome 保留拖拽缩放，再用 SetWindowPos 覆盖到监视器完整区域实现真全屏。
+        /// 切换期间用旧画面快照遮罩并临时隐藏主窗口，等新画面渲染完成后再一次性显示，避免分步覆盖。
         /// </summary>
         public void ToggleFullScreen()
         {
+            // 上一次切换的遮罩过渡尚未结束时先收尾，保证状态一致
+            EndTransitionReveal();
+
             var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero)
+                return;
 
-            if (_isFullScreen)
-            {
-                // 退出全屏：恢复保存的窗口物理像素矩形
-                SetWindowPos(handle, IntPtr.Zero,
-                    _restoreBounds.Left, _restoreBounds.Top,
-                    _restoreBounds.Right - _restoreBounds.Left,
-                    _restoreBounds.Bottom - _restoreBounds.Top,
-                    SWP_NOZORDER);
-                _isFullScreen = false;
-            }
-            else
-            {
-                // 进入全屏：记录当前窗口物理像素矩形
-                GetWindowRect(handle, out _restoreBounds);
+            GetWindowRect(handle, out RECT currentRect);
 
-                // 获取所在监视器的完整区域
-                var monitor = MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST);
-                var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf(typeof(MONITORINFO)) };
-                if (GetMonitorInfo(monitor, ref mi))
+            // 切换前先截取当前画面作为遮罩，并隐藏主窗口，让 WPF 在后台完成新尺寸下的渲染
+            bool masked = false;
+            _snapshotOverlay ??= new WindowSnapshotOverlay();
+            if (_snapshotOverlay.IsCreated &&
+                _snapshotOverlay.ShowSnapshot(handle,
+                    currentRect.Left, currentRect.Top,
+                    currentRect.Right - currentRect.Left,
+                    currentRect.Bottom - currentRect.Top))
+            {
+                if (TrySetWindowCloak(handle, true))
                 {
-                    SetWindowPos(handle, IntPtr.Zero,
-                        mi.rcMonitor.Left, mi.rcMonitor.Top,
-                        mi.rcMonitor.Right - mi.rcMonitor.Left,
-                        mi.rcMonitor.Bottom - mi.rcMonitor.Top,
-                        SWP_NOZORDER);
+                    masked = true;
                 }
-                _isFullScreen = true;
+                else
+                {
+                    // DWM 不支持 cloak 时退回普通切换，至少不让遮罩挡住界面
+                    _snapshotOverlay.Hide();
+                }
             }
 
-            // 全屏/还原后重新计算圆角裁剪
-            UpdateWindowClip();
+            _isApplyingToggleBounds = true;
+            try
+            {
+                if (_isFullScreen)
+                {
+                    // 先切状态：随后 DPI 变化与圆角更新都按窗口化模式处理
+                    _isFullScreen = false;
+                    ApplySavedBounds(handle);
+                }
+                else
+                {
+                    // 进入全屏前记录窗口物理像素矩形，再切状态
+                    _restoreBounds = currentRect;
+                    _isFullScreen = true;
+                    if (!ApplyFullScreenBounds(handle))
+                    {
+                        // 取不到监视器信息时撤销状态，避免状态与实际窗口不一致
+                        _isFullScreen = false;
+                        _snapshotOverlay?.Hide();
+                        TrySetWindowCloak(handle, false);
+                        masked = false;
+                        return;
+                    }
+                }
+
+                // 全屏时取消圆角，窗口化时恢复圆角
+                UpdateWindowCornerStyle();
+            }
+            finally
+            {
+                _isApplyingToggleBounds = false;
+            }
+
+            if (masked)
+            {
+                // 新画面渲染完成前保持遮罩，避免窗口先显示左上角旧画面、右侧随后才覆盖
+                BeginTransitionReveal();
+            }
         }
 
         /// <summary>
@@ -342,6 +636,12 @@ namespace YFrame
 
             // 初始化全局热键服务，传入主窗口以注册 WndProc 消息钩子
             _hotkeyService.Initialize(this);
+
+            // 初始化圆角外观（Windows 11 使用 DWM 原生圆角，低版本回退为窗口区域）
+            InitializeWindowCorners();
+
+            // 预先创建全屏过渡遮罩，避免首次切换时才创建窗口带来额外延迟
+            _snapshotOverlay = new WindowSnapshotOverlay();
 
             // 高 DPI 下 WPF 的 CenterScreen 仍可能按物理工作区计算，这里按监视器工作区手动居中
             CenterOnWorkArea();

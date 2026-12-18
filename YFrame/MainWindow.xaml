@@ -4,14 +4,25 @@
         xmlns:local="clr-namespace:YFrame"
         xmlns:controls="clr-namespace:YFrame.Controls"
         xmlns:uc="clr-namespace:YFrame.View.UC"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="YF Tools" Height="800" Width="1240"
         Icon="Common/Images/Logo.png"
-        Background="Transparent"
-        WindowStyle="None" AllowsTransparency="True"
+        Background="{DynamicResource WindowBaseBrush}"
+        WindowStyle="None"
         FontFamily="{DynamicResource UiFontFamily}"
         TextOptions.TextFormattingMode="Display"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
+    <!-- 自定义标题栏与无边框外观，同时保留系统级拖拽边缘缩放。
+         主窗口刻意不启用 AllowsTransparency：分层窗口只能走软件渲染，
+         窗口尺寸变化（全屏/窗口化切换）时会长时间显示旧尺寸内容，
+         出现“先覆盖左上角、再覆盖右侧”的分步效果；改用 WindowChrome 后走硬件渲染。 -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6"
+                            GlassFrameThickness="0" CornerRadius="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
     <Window.Resources>
         <!-- Boolean 到 Visibility 的转换器 -->
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
@@ -119,20 +130,15 @@
             BorderThickness="1"
             >
         <Grid>
-            <!-- 背景氛围光（不参与命中测试） -->
-            <Grid IsHitTestVisible="False" ClipToBounds="True" CacheMode="BitmapCache">
+            <!-- 背景氛围光（不参与命中测试）。
+                 仅用径向渐变模拟柔光，不再叠加 BlurEffect 和整窗 BitmapCache：
+                 两者在窗口尺寸变化（尤其是全屏/窗口化切换）时都要整窗重建模糊缓存，
+                 会明显拖慢切换；径向渐变本身边缘已经透明过渡，观感基本一致。 -->
+            <Grid IsHitTestVisible="False" ClipToBounds="True">
                 <Ellipse Width="520" Height="520" HorizontalAlignment="Left" VerticalAlignment="Top"
-                         Margin="-190,-190,0,0" Fill="{DynamicResource GlowBrush1}">
-                    <Ellipse.Effect>
-                        <BlurEffect Radius="90"/>
-                    </Ellipse.Effect>
-                </Ellipse>
+                         Margin="-190,-190,0,0" Fill="{DynamicResource GlowBrush1}"/>
                 <Ellipse Width="460" Height="460" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                         Margin="0,0,-170,-170" Fill="{DynamicResource GlowBrush2}">
-                    <Ellipse.Effect>
-                        <BlurEffect Radius="90"/>
-                    </Ellipse.Effect>
-                </Ellipse>
+                         Margin="0,0,-170,-170" Fill="{DynamicResource GlowBrush2}"/>
             </Grid>
 
             <DockPanel LastChildFill="True">
