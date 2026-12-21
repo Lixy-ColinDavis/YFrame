@@ -166,13 +166,27 @@
                                        VerticalAlignment="Center" Margin="8,0,0,0"/>
                         </StackPanel>
 
-                        <!-- 拖拽区域（避开右侧按钮） -->
-                        <Border Name="Title_Border" Background="Transparent" Margin="0,0,132,0"
+                        <!-- 拖拽区域（避开右侧按钮：4 个按钮 × 44 宽 = 176） -->
+                        <Border Name="Title_Border" Background="Transparent" Margin="0,0,176,0"
                                 MouseLeftButtonDown="Title_Border_MouseLeftButtonDown"/>
 
                         <!-- 窗口控制按钮：禁用悬停提示，避免浮层遮住按钮边缘 -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                     ToolTipService.IsEnabled="False">
+                            <!-- 隐藏到托盘：仅用一支指向右下的箭头，表示窗口收起到系统托盘的右下角 -->
+                            <Button Style="{StaticResource TitleBarButton}"
+                                    Command="{Binding Btn_MinimizeToTray_Command}"
+                                    ToolTipService.IsEnabled="True"
+                                    ToolTip="{DynamicResource key_MinimizeToTray}"
+                                    AutomationProperties.Name="{DynamicResource key_MinimizeToTray}">
+                                <Path Width="16" Height="16" Stretch="None"
+                                      Data="M3.5,3.5 L12.5,12.5 M6.5,12.5 H12.5 V6.5"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.4"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"/>
+                            </Button>
                             <Button Style="{StaticResource TitleBarButton}" Content="─"
                                     Command="{Binding Btn_Minimize_Command}"
                                     AutomationProperties.Name="{DynamicResource key_Minimize}"/>

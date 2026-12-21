@@ -43,6 +43,7 @@ namespace YFrame
         public ICommand ToggleRightToolWindowCommand { get; set; } = null!;      // 右侧抽屉事件
         public ICommand SetThemeCommand { get; set; } = null!;                   // 主题切换事件（参数为主题路径）
         public ICommand Btn_Minimize_Command { get; set; } = null!;              // 窗体最小化事件
+        public ICommand Btn_MinimizeToTray_Command { get; set; } = null!;         // 最小化到托盘事件
         public ICommand ToggleChineseCommand { get; set; } = null!;              // 中文切换事件
         public ICommand ToggleEnglishCommand { get; set; } = null!;              // 英文切换事件
         public ICommand Btn_Plugin_Show_Command { get; set; } = null!;           // 插件显示事件
@@ -239,6 +240,8 @@ namespace YFrame
                     _windowService.MinimizeMainWindow();
                     _logger.LogInfo("窗体最小化");
                 });
+                // 标题栏“最小化到托盘”按钮：复用现有 MinimizeToTray 逻辑（隐藏主窗口，保留托盘图标与热键）
+                Btn_MinimizeToTray_Command = new YF_RelayCommand(() => MinimizeToTray());
 
                 // ===== 主题/语言（通过 Mediator 通知所有订阅者） =====
                 SetThemeCommand = new YF_RelayCommand<string>(themePath =>
