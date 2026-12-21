@@ -15,6 +15,8 @@ public sealed class ShellLayoutViewModel : ViewModelBase
     private readonly YF_Manager_Log _logger;
     private bool _leftVisible = true;
     private bool _rightVisible = true;
+    private bool _leftContentVisible = true;
+    private bool _rightContentVisible = true;
     private int _activeLeftPanel;
     private int _activeRightPanel;
     private string _screenScaleText = "125";
@@ -49,6 +51,20 @@ public sealed class ShellLayoutViewModel : ViewModelBase
         set => SetProperty(ref _rightVisible, value);
     }
 
+    /// <summary>左侧内容区是否显示；为 false 时只保留左侧三个竖排选项。</summary>
+    public bool LeftContentVisible
+    {
+        get => _leftContentVisible;
+        set => SetProperty(ref _leftContentVisible, value);
+    }
+
+    /// <summary>右侧内容区是否显示；为 false 时只保留右侧“日志”竖排选项。</summary>
+    public bool RightContentVisible
+    {
+        get => _rightContentVisible;
+        set => SetProperty(ref _rightContentVisible, value);
+    }
+
     /// <summary>左侧激活页：0=插件，1=工具箱，2=工作任务。</summary>
     public int ActiveLeftPanel
     {
@@ -57,6 +73,9 @@ public sealed class ShellLayoutViewModel : ViewModelBase
         {
             if (SetProperty(ref _activeLeftPanel, value))
                 OnPropertyChanged(nameof(IsWorkflowActive));
+
+            // 选中/切换左侧面板后内容区应处于展开状态
+            LeftContentVisible = true;
         }
     }
 
@@ -64,7 +83,13 @@ public sealed class ShellLayoutViewModel : ViewModelBase
     public int ActiveRightPanel
     {
         get => _activeRightPanel;
-        set => SetProperty(ref _activeRightPanel, value);
+        set
+        {
+            SetProperty(ref _activeRightPanel, value);
+
+            // 选中/切换右侧面板后内容区应处于展开状态
+            RightContentVisible = true;
+        }
     }
 
     /// <summary>是否显示工作任务画布。</summary>
@@ -137,13 +162,45 @@ public sealed class ShellLayoutViewModel : ViewModelBase
         _logger.LogInfo("右侧边栏-" + (RightVisible ? "开" : "关"));
     }
 
-    /// <summary>切换左侧面板。</summary>
+    /// <summary>切换左侧面板；点击竖排选项时同时展开内容区。</summary>
     /// <param name="index">面板索引</param>
-    public void SwitchLeft(int index) => ActiveLeftPanel = index;
+    public void SwitchLeft(int index)
+    {
+        if (index < 0 || index > 2)
+            return;
 
-    /// <summary>切换右侧面板。</summary>
+        ActiveLeftPanel = index;
+    }
+
+    /// <summary>切换右侧面板；点击竖排选项时同时展开内容区。</summary>
     /// <param name="index">面板索引</param>
-    public void SwitchRight(int index) => ActiveRightPanel = index;
+    public void SwitchRight(int index)
+    {
+        if (index < 0 || index > 1)
+            return;
+
+        ActiveRightPanel = index;
+    }
+
+    /// <summary>隐藏左侧内容区，只保留左侧三个竖排选项。</summary>
+    public void HideLeftContent()
+    {
+        if (!LeftContentVisible)
+            return;
+
+        LeftContentVisible = false;
+        _logger.LogInfo("左侧边栏内容-隐藏");
+    }
+
+    /// <summary>隐藏右侧内容区（日志与性能监视器），只保留右侧“日志”竖排选项。</summary>
+    public void HideRightContent()
+    {
+        if (!RightContentVisible)
+            return;
+
+        RightContentVisible = false;
+        _logger.LogInfo("右侧边栏内容-隐藏");
+    }
 
     /// <summary>切换全屏。</summary>
     public void ToggleFullScreen()

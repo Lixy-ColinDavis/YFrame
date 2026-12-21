@@ -385,8 +385,8 @@
                         </Grid>
                     </Border>
 
-                    <!-- 左侧抽屉：竖排标签 + 插件/工具箱列表 -->
-                    <Border Grid.Column="0" Grid.RowSpan="2" Width="236"
+                    <!-- 左侧抽屉：竖排标签 + 内容区；内容区隐藏后宽度收缩为只剩竖排标签 -->
+                    <Border Grid.Column="0" Grid.RowSpan="2"
                             Background="{DynamicResource MenuBarBrush}"
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,1,0"
@@ -394,7 +394,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="26"/>
-                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
                             <!-- 竖排标签栏 -->
@@ -493,8 +493,9 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- 内容面板 -->
-                            <DockPanel Grid.Column="1">
+                            <!-- 内容面板：通过标题行最右侧的隐藏按钮收起，只保留左侧竖排标签 -->
+                            <DockPanel Grid.Column="1" Width="210"
+                                       Visibility="{Binding Shell.LeftContentVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <!-- 面板标题：标题 + 数量徽标 -->
                                 <Border DockPanel.Dock="Top" Height="42"
                                         BorderBrush="{DynamicResource BorderBrush}"
@@ -537,36 +538,52 @@
                                             </TextBlock.Style>
                                         </TextBlock>
 
-                                        <Border HorizontalAlignment="Right">
-                                            <Border.Style>
-                                                <Style TargetType="Border" BasedOn="{StaticResource BadgeBorder}">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Style="{StaticResource MonoText}" FontSize="10">
-                                                <Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}"/>
-                                            </TextBlock>
-                                        </Border>
-                                        <Border HorizontalAlignment="Right">
-                                            <Border.Style>
-                                                <Style TargetType="Border" BasedOn="{StaticResource BadgeBorder}">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Style="{StaticResource MonoText}" FontSize="10">
-                                                <Run Text="{Binding WorkflowBoard.Flows.Count, Mode=OneWay}"/>
-                                            </TextBlock>
-                                        </Border>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center">
+                                            <Border Margin="0,0,6,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border" BasedOn="{StaticResource BadgeBorder}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="0">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Style="{StaticResource MonoText}" FontSize="10">
+                                                    <Run Text="{Binding PluginList.Plugins.Count, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </Border>
+                                            <Border Margin="0,0,6,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border" BasedOn="{StaticResource BadgeBorder}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Shell.ActiveLeftPanel}" Value="2">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Style="{StaticResource MonoText}" FontSize="10">
+                                                    <Run Text="{Binding WorkflowBoard.Flows.Count, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </Border>
+                                            <!-- 隐藏按钮：位于标题行最右侧，点击后只保留左侧三个竖排选项 -->
+                                            <Button Style="{StaticResource IconButton}"
+                                                    Command="{Binding HideLeftContentCommand}"
+                                                    ToolTip="{DynamicResource key_HideSidebar}"
+                                                    AutomationProperties.Name="{DynamicResource key_HideSidebar}">
+                                                <Path Data="M10,4 L6,8 L10,12"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.5"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      StrokeLineJoin="Round"
+                                                      Width="16" Height="16" Stretch="None"/>
+                                            </Button>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
 
@@ -962,64 +979,132 @@
                         </Grid>
                     </Grid>
 
-                    <!-- 右侧抽屉：日志 + 性能监视器 -->
-                    <Border Grid.Column="2" Width="300" Grid.Row="1"
+                    <!-- 右侧抽屉：日志/性能监视器内容区 + 右侧竖排“日志”标签；标题行隐藏按钮收起内容区 -->
+                    <Border Grid.Column="2" Grid.Row="1"
                             Background="{DynamicResource MenuBarBrush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
                             Visibility="{Binding Shell.RightVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                         <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="1.45*"/>
-                                <RowDefinition Height="10"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                            <!-- 日志卡片 -->
-                            <Border Grid.Row="0" Style="{StaticResource CardBorder}"
-                                    Margin="12,10,12,0" Padding="0">
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Top" Height="42"
-                                            BorderBrush="{DynamicResource BorderBrush}"
-                                            BorderThickness="0,0,0,1" Padding="14,0">
-                                        <Grid>
-                                            <TextBlock Text="{DynamicResource key_Log}"
+                            <!-- 内容区：日志 + 性能监视器一起归入“日志”选项 -->
+                            <Grid Grid.Column="0" Width="300"
+                                  Visibility="{Binding Shell.RightContentVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="1.45*"/>
+                                    <RowDefinition Height="10"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- 日志卡片 -->
+                                <Border Grid.Row="0" Style="{StaticResource CardBorder}"
+                                        Margin="12,10,12,0" Padding="0">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Top" Height="42"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="0,0,0,1" Padding="14,0">
+                                            <Grid>
+                                                <TextBlock Text="{DynamicResource key_Log}"
+                                                           Style="{StaticResource SectionTitle}"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                            VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource IconButton}"
+                                                            Command="{Binding ClearLogCommand}"
+                                                            ToolTip="{DynamicResource key_ClearLog}">
+                                                        <Path Data="M4,6.5 H16 M9.5,6.5 V4.8 A1.6,1.6 0 0 1 11.1,3.2 H12.9 A1.6,1.6 0 0 1 14.5,4.8 V6.5 M6.5,6.5 L7.4,19 A1.8,1.8 0 0 0 9.2,20.7 H14.8 A1.8,1.8 0 0 0 16.6,19 L17.5,6.5"
+                                                              Stroke="{DynamicResource SubtleTextBrush}"
+                                                              StrokeThickness="1.5" StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round" Width="16" Height="16"
+                                                              Stretch="Uniform"/>
+                                                    </Button>
+                                                    <!-- 隐藏按钮：位于日志标题行最右侧，收起日志与性能监视器内容区 -->
+                                                    <Button Style="{StaticResource IconButton}"
+                                                            Command="{Binding HideRightContentCommand}"
+                                                            ToolTip="{DynamicResource key_HideLogPanel}"
+                                                            AutomationProperties.Name="{DynamicResource key_HideLogPanel}"
+                                                            Margin="2,0,0,0">
+                                                        <Path Data="M6,4 L10,8 L6,12"
+                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                              StrokeThickness="1.5"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round"
+                                                              Width="16" Height="16" Stretch="None"/>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <TextBox Style="{StaticResource LogTextBox}"
+                                                 Text="{Binding StatusBar.LogText}"
+                                                 IsReadOnly="True" Focusable="False"/>
+                                    </DockPanel>
+                                </Border>
+
+                                <!-- 日志 / 性能之间留白 -->
+                                <Border Grid.Row="1"/>
+
+                                <!-- 性能监视器卡片 -->
+                                <Border Grid.Row="2" Style="{StaticResource CardBorder}"
+                                        Margin="12,0,12,12" Padding="0">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Top" Height="42"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="0,0,0,1" Padding="14,0">
+                                            <TextBlock Text="{DynamicResource key_Performance monitor}"
                                                        Style="{StaticResource SectionTitle}"/>
-                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                                        VerticalAlignment="Center">
-                                                <Button Style="{StaticResource IconButton}"
-                                                        Command="{Binding ClearLogCommand}"
-                                                        ToolTip="{DynamicResource key_ClearLog}">
-                                                    <Path Data="M4,6.5 H16 M9.5,6.5 V4.8 A1.6,1.6 0 0 1 11.1,3.2 H12.9 A1.6,1.6 0 0 1 14.5,4.8 V6.5 M6.5,6.5 L7.4,19 A1.8,1.8 0 0 0 9.2,20.7 H14.8 A1.8,1.8 0 0 0 16.6,19 L17.5,6.5"
-                                                          Stroke="{DynamicResource SubtleTextBrush}"
-                                                          StrokeThickness="1.5" StrokeStartLineCap="Round"
-                                                          StrokeEndLineCap="Round" Width="16" Height="16"
-                                                          Stretch="Uniform"/>
-                                                </Button>
-                                            </StackPanel>
-                                    </Grid>
-                                    </Border>
-                                    <TextBox Style="{StaticResource LogTextBox}"
-                                             Text="{Binding StatusBar.LogText}"
-                                             IsReadOnly="True" Focusable="False"/>
-                                </DockPanel>
-                            </Border>
+                                        </Border>
+                                        <ContentControl x:Name="PerformanceHost"
+                                                        Margin="6"/>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
 
-                            <!-- 日志 / 性能之间留白 -->
-                            <Border Grid.Row="1"/>
-
-                            <!-- 性能监视器卡片 -->
-                            <Border Grid.Row="2" Style="{StaticResource CardBorder}"
-                                    Margin="12,0,12,12" Padding="0">
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Top" Height="42"
-                                            BorderBrush="{DynamicResource BorderBrush}"
-                                            BorderThickness="0,0,0,1" Padding="14,0">
-                                        <TextBlock Text="{DynamicResource key_Performance monitor}"
-                                                   Style="{StaticResource SectionTitle}"/>
+                            <!-- 右侧竖排标签栏：仅在日志内容隐藏时显示，点击“日志”重新展开内容区 -->
+                            <Border Grid.Column="1" Width="26" Background="Transparent"
+                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Shell.RightContentVisible}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <Border x:Name="TabLog" Height="78" ToolTip="{DynamicResource key_Log}">
+                                        <Border.InputBindings>
+                                            <MouseBinding MouseAction="LeftClick"
+                                                          Command="{Binding SwitchRightPanelCommand}"
+                                                          CommandParameter="0"/>
+                                        </Border.InputBindings>
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource RailTab}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Shell.ActiveRightPanel}" Value="0">
+                                                        <Setter Property="Background"
+                                                                Value="{DynamicResource AccentSoftBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{DynamicResource key_Log}"
+                                                   Width="72" Height="16"
+                                                   FontSize="10.5" TextAlignment="Center"
+                                                   TextWrapping="NoWrap"
+                                                   Foreground="{DynamicResource TextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Center">
+                                            <TextBlock.LayoutTransform>
+                                                <RotateTransform Angle="90"/>
+                                            </TextBlock.LayoutTransform>
+                                        </TextBlock>
                                     </Border>
-                                    <ContentControl x:Name="PerformanceHost"
-                                                    Margin="6"/>
-                                </DockPanel>
+                                </StackPanel>
                             </Border>
                         </Grid>
                     </Border>

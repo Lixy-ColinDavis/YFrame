@@ -49,6 +49,8 @@ namespace YFrame
         public ICommand Btn_Plugin_Show_Command { get; set; } = null!;           // 插件显示事件
         public ICommand SwitchLeftPanelCommand { get; set; } = null!;            // 左侧面板切换事件
         public ICommand SwitchRightPanelCommand { get; set; } = null!;           // 右侧面板切换事件
+        public ICommand HideLeftContentCommand { get; set; } = null!;            // 隐藏左侧内容区事件
+        public ICommand HideRightContentCommand { get; set; } = null!;           // 隐藏右侧内容区事件
         public ICommand ToggleHotkeyCommand { get; set; } = null!;               // 热键监控开关事件
         public ICommand OpenLogFolderCommand { get; set; } = null!;              // 打开日志文件夹事件
         public ICommand ClearLogCommand { get; set; } = null!;                   // 清除日志事件
@@ -299,6 +301,8 @@ namespace YFrame
                         _messenger.Send(new PanelSwitchMessage("Right", idx));
                     }
                 });
+                HideLeftContentCommand = new YF_RelayCommand(() => Shell.HideLeftContent());
+                HideRightContentCommand = new YF_RelayCommand(() => Shell.HideRightContent());
 
                 // ===== 热键开关 =====
                 ToggleHotkeyCommand = new YF_RelayCommand(() => Shell.ToggleHotkey());

@@ -29,6 +29,61 @@ namespace YFrame.Tests.YFrame.ViewModel
             Assert.True(vm.IsWorkflowActive);
         }
 
+        /// <summary>隐藏左侧内容区后，点击左侧竖排选项会重新展开内容区。</summary>
+        [Fact]
+        public void HideLeftContent_ThenSwitchLeft_ReopensContent()
+        {
+            var vm = new ShellLayoutViewModel(
+                new HotkeyService(),
+                new FakeWindowService(),
+                new YF_Manager_Log("ShellTests", "Tests"));
+
+            Assert.True(vm.LeftContentVisible);
+
+            vm.HideLeftContent();
+            Assert.False(vm.LeftContentVisible);
+
+            // 点击当前激活的竖排选项也要重新展开内容区
+            vm.SwitchLeft(0);
+            Assert.True(vm.LeftContentVisible);
+
+            // 隐藏后切换其他选项，应切换并展开
+            vm.HideLeftContent();
+            Assert.False(vm.LeftContentVisible);
+            vm.SwitchLeft(2);
+            Assert.True(vm.LeftContentVisible);
+            Assert.True(vm.IsWorkflowActive);
+
+            // 外部直接设置活动面板（如选中插件、打开工具）也应展开
+            vm.HideLeftContent();
+            Assert.False(vm.LeftContentVisible);
+            vm.ActiveLeftPanel = 1;
+            Assert.True(vm.LeftContentVisible);
+        }
+
+        /// <summary>隐藏右侧内容区后，点击“日志”竖排选项会重新展开日志与性能监视器。</summary>
+        [Fact]
+        public void HideRightContent_ThenSwitchRight_ReopensContent()
+        {
+            var vm = new ShellLayoutViewModel(
+                new HotkeyService(),
+                new FakeWindowService(),
+                new YF_Manager_Log("ShellTests", "Tests"));
+
+            Assert.True(vm.RightContentVisible);
+
+            vm.HideRightContent();
+            Assert.False(vm.RightContentVisible);
+
+            vm.SwitchRight(0);
+            Assert.True(vm.RightContentVisible);
+
+            vm.HideRightContent();
+            Assert.False(vm.RightContentVisible);
+            vm.ActiveRightPanel = 0;
+            Assert.True(vm.RightContentVisible);
+        }
+
         /// <summary>全屏切换委托给窗口服务。</summary>
         [Fact]
         public void ToggleFullScreen_UsesWindowService()

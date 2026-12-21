@@ -90,6 +90,8 @@
     <sys:String x:Key="key_MinimizeToTray">最小化到托盘</sys:String>
     <sys:String x:Key="key_Close">关闭</sys:String>
     <sys:String x:Key="key_ClearLog">清除日志</sys:String>
+    <sys:String x:Key="key_HideSidebar">隐藏侧边栏</sys:String>
+    <sys:String x:Key="key_HideLogPanel">隐藏日志与性能面板</sys:String>
     <sys:String x:Key="key_AddParam">添加参数</sys:String>
     <sys:String x:Key="key_DeleteParam">删除参数</sys:String>
 
