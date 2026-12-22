@@ -2,7 +2,7 @@
 
 > **用途：** 不重复通读全部代码的情况下，准确理解 YFrame 的架构、插件契约、构建方式、更新链路和当前约束。
 >
-> **最后更新：** 2026-11-26
+> **最后更新：** 2026-12-22
 > **产品版本：** 2.1.0
 
 ---
@@ -55,7 +55,7 @@ YFrame.sln
 |---|---|---|---|
 | `YFrame` | `YFrame/YFrame.csproj` | WPF App | Shell、主 ViewModel、插件运行时、工具箱、更新检查 |
 | `YF_Manager` | `YF_Manager/YF_Manager.csproj` | Class Library | 插件契约、AOP、配置、Mediator、日志、通用工具 |
-| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 135 个测试 |
+| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 137 个测试 |
 | `YFrame.Installer` | `YFrame.Installer/YFrame.Installer.csproj` | WPF App | 向导式安装器，自包含单文件 |
 | `YFrame.Pack` | `YFrame.Pack/YFrame.Pack.csproj` | WPF App | ZIP 差异、增量包、版本清单 |
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
@@ -258,7 +258,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `WpfToolboxViewFactory` | View 层工具视图工厂、注册表、视图缓存 |
 | `UpdateService` | 远端版本检查、三天跳过、启动 updater |
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
-| `CloudBaseHardwareService` | 硬件结果通过 RPC 按 `device_name` upsert |
+| `HardwareReportService` | 硬件结果上报到 YServer，服务端按 `device_name` upsert |
 | `HardwareInfoService` | WMI/注册表/PCIe/多显示器/音频信息，并写入硬件摘要 Span |
 | `AudioTestService` | `winmm.dll` 播放/录音、电平 |
 | `DiskSpeedTestService` | 指定卷 32MB 顺序读写测速 |
@@ -347,45 +347,29 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 安装/更新包可在根目录放置 `YFrame.secrets.bootstrap`，首次启动自动迁移 DPAPI；
 - 引导文件不能放 `Config`，否则更新器会保留旧文件；按用户安装迁移后删除，按机器安装保留；
 - `TelemetryService` 使用 `ActivitySource("YFrame")` + OTLP gRPC；
-- 当前 Span：`app.startup`、`hardware.scan`、`cloudbase.upload`、`Error.<类型>`；
+- 当前 Span：`app.startup`、`hardware.scan`、`hardware.upload`、`Error.<类型>`；
 - `hardware.scan` 附加 `hardware.summary`、CPU/内存/GPU/磁盘/显示器/OS 标签；
 - 多 GPU 使用 `hardware.gpu_names` 汇总，并提供 `hardware.gpu_0_name`、`hardware.gpu_1_name`；
 - 只有 `[Error]` 日志进入 APM；
 - `Error.<类型>` 直接取异常类型名并移除 `Exception` 后缀，例如 `NullReferenceException` → `Error.NullReference`；
-- 无异常对象时按来源/消息兜底，CloudBase 上传失败为 `Error.upload`；
+- 无异常对象时按来源/消息兜底，硬件上报失败为 `Error.upload`；
 - `LogInterceptor` 会把 AOP 捕获的异常传入日志事件，因此 AOP 失败也会生成 Error Span；
 - 当前没有 MeterProvider、自定义 Metric、CPU/内存指标。
 
-### 8.2 CloudBase 硬件入库
+### 8.2 硬件信息上报（YServer）
 
-- 服务：`YFrame/Service/CloudBase/CloudBaseHardwareService.cs`；
-- 配置：`CloudBaseEnabled`、`CloudBaseEnvId`、`CloudBaseHardwareTable`、`CloudBaseHardwareRpc`；
-- API Key 从 DPAPI 读取 `%LocalAppData%\YFrame\secrets.dat`，不写入源码/config.conf；
-- 安装/更新包可在根目录放置 `YFrame.secrets.bootstrap`，首次启动自动迁移 DPAPI；
-- 引导文件不能放 `Config`，否则更新器会保留旧文件；按用户安装迁移后删除，按机器安装保留；
-- 地址：`https://{envId}.api.tcloudbasegateway.com/v1/rdb/rest/rpc/upsert_yframe_hardware`；
-- 调用 RPC：数据库函数内部 `INSERT ... ON CONFLICT (device_name)`，存在更新、不存在插入；
-- RPC 参数：`p_device_name`、`p_cpu`、`p_gpu`、`p_memory`、`p_disk`；
-- 表字段：`device_name`、`cpu`、`gpu`、`memory`、`disk`、`updatetime`；`id`/`created_at` 用默认值；
-- 多 GPU、多磁盘分别用 ` | ` 合并后写入 text 字段；
-- Publishable Key 对应 `anon`，只授予函数执行权限：
-
-```sql
-GRANT EXECUTE
-ON FUNCTION public.upsert_yframe_hardware(text,text,text,text,text)
-TO anon;
-```
-
-- 同时撤销表级写权限：
-
-```sql
-REVOKE INSERT, UPDATE, DELETE
-ON public.yframe_hardware
-FROM anon;
-```
-
-- RLS 关闭只关闭行级策略，不能替代表级 GRANT 或 RPC 权限；
-- `device_name` 唯一索引是 `ON CONFLICT` 的前提。
+- 客户端服务：`YFrame/Service/Hardware/HardwareReportService.cs`；
+- 兼容入口：`YFrame/Service/CloudBase/CloudBaseHardwareService.cs` 已标记 `[Obsolete]`，只转发到新服务，不再读取 CloudBase API Key；
+- 配置：`HardwareServerUrl`，默认 `http://123.57.246.122`，保存在 `Config/config.conf`；
+- 上传地址：`{HardwareServerUrl}/api/v1/hardware/upload`，使用 `POST` + JSON；
+- 当前接口不需要 API Key，也不读取环境变量；客户端只持有服务器地址；
+- 请求字段：`deviceName`、`cpu`、`gpu`、`memory`、`disk`；`deviceName` 必填；
+- 后端项目：`..\YServer\YServer\YServer.csproj`（与 YFrame 同级的 YServer 目录）；
+- YServer 只开放上传接口，不提供查询、删除、按 id 更新等管理接口；
+- YServer 在服务端按 `device_name` 查询：存在则更新，不存在则插入；事务内使用 `pg_advisory_xact_lock` 串行化同一设备的并发上传；
+- 默认目标为 `YF_NeonTest` 使用的 Neon `yframe` 数据库 `device` 表；连接串和表名在 YServer 的 `appsettings.json` 中配置；
+- 客户端不持有数据库连接串，也不直接访问数据库；
+- 当前接口按需求不做鉴权，能访问服务器地址的调用方都可以按设备名写入或覆盖记录；生产环境如需限制来源，应在网络、防火墙或反向代理层处理。
 
 ---
 
@@ -520,10 +504,7 @@ dotnet publish YFrame.Installer/YFrame.Installer.csproj -c Release -p:PublishPro
 | `ApmEnabled` | 是否启用 APM OpenTelemetry，默认 `true` |
 | `ApmServiceName` | APM 服务名，默认 `YFrame` |
 | `ApmEnvironment` | APM 环境，默认 `uat` |
-| `CloudBaseEnabled` | 是否启用硬件入库，默认 `true` |
-| `CloudBaseEnvId` | CloudBase 环境 ID |
-| `CloudBaseHardwareTable` | 硬件表名，默认 `yframe_hardware` |
-| `CloudBaseHardwareRpc` | 硬件 upsert RPC 名，默认 `upsert_yframe_hardware` |
+| `HardwareServerUrl` | 硬件上报服务地址，默认 `http://123.57.246.122`，不需要 API Key |
 
 ---
 
@@ -593,7 +574,8 @@ YFrame/
 │   ├── MainWindowViewModel.cs
 │   ├── Service/*.cs
 │   ├── Service/Telemetry/        # OpenTelemetry / APM
-│   ├── Service/CloudBase/        # CloudBase 硬件入库
+│   ├── Service/Hardware/         # YServer 硬件上传
+│   ├── Service/CloudBase/        # 旧 CloudBase 兼容入口（已 Obsolete）
 │   ├── Service/Security/         # DPAPI / 引导迁移
 │   ├── Service/Abstractions/     # UI 服务接口
 │   ├── ViewModel/                # ShellLayout / PluginList / StatusBar / ToolboxHost
@@ -663,9 +645,8 @@ YFrame/
 - WPF 透明窗口、高 DPI、全屏和多显示器场景需要实机验证；
 - `.sln` 的 CI 只构建核心 + 测试，不构建 Pack/update/插件；
 - APM 目前只有 Trace/Error Span，没有 CPU/内存 Metric，也没有 CLS 式日志检索；
-- CloudBase 使用 Publishable Key 时对应 `anon`，只授予 upsert RPC 的 `EXECUTE`，并撤销表级 INSERT/UPDATE/DELETE；
-- 关闭 RLS 只关闭行级策略，不能替代表级 GRANT；
-- Publishable Key 可被客户端提取，生产环境建议用云函数代理并限制写入范围。
+- 硬件上报按当前需求不鉴权，客户端只需要 `HardwareServerUrl`；任意能访问该地址的调用方都可以按设备名写入或覆盖数据，生产环境应在网络层或反向代理层限制来源；
+- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端 `appsettings.json`，客户端不持有数据库凭据。
 
 ---
 
@@ -680,7 +661,7 @@ dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
 
 ```text
 0 errors
-135 tests passed
+137 tests passed
 ```
 
 如果 WPF 进程占用输出文件：

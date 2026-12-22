@@ -15,8 +15,4 @@ public sealed class SecretPayload
     /// <summary>APM 应用 Token。</summary>
     [JsonPropertyName("apmToken")]
     public string? ApmToken { get; set; }
-
-    /// <summary>CloudBase API Key。</summary>
-    [JsonPropertyName("cloudBaseApiKey")]
-    public string? CloudBaseApiKey { get; set; }
 }

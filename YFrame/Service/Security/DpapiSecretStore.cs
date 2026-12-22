@@ -7,7 +7,8 @@ using System.Text.Json;
 namespace YFrame.Service.Security;
 
 /// <summary>
-/// 使用 Windows DPAPI 保存 APM Token 和 CloudBase API Key。
+/// 使用 Windows DPAPI 保存 APM Token。
+/// 硬件信息上报已迁移到 YServer，不再需要在此保存 API Key。
 /// 作用域为 CurrentUser：换 Windows 用户或换机器后无法解密。
 /// </summary>
 public static class DpapiSecretStore
@@ -59,8 +60,7 @@ public static class DpapiSecretStore
     public static bool IsConfigured()
     {
         SecretPayload payload = Load();
-        return !string.IsNullOrWhiteSpace(payload.ApmToken)
-               || !string.IsNullOrWhiteSpace(payload.CloudBaseApiKey);
+        return !string.IsNullOrWhiteSpace(payload.ApmToken);
     }
 
     /// <summary>

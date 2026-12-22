@@ -10,7 +10,7 @@ using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
 using YFrame.Service;
-using YFrame.Service.CloudBase;
+using YFrame.Service.Hardware;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -265,8 +265,8 @@ namespace YFrame.ViewModel.Toolbox
                 Apply(snapshot);
                 StatusText = RF("key_Hardware_Updated", DateTime.Now.ToString("HH:mm:ss"));
 
-                // 后台写入 CloudBase；上传失败不能影响本地硬件页面
-                _ = CloudBaseHardwareService.UploadAsync(snapshot);
+                // 后台上报到 YServer；上传失败不能影响本地硬件页面
+                _ = HardwareReportService.UploadAsync(snapshot);
             }
             catch
             {

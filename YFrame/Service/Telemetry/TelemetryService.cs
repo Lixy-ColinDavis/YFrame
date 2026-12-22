@@ -271,8 +271,7 @@ public static class TelemetryService
         string message = record.Message ?? string.Empty;
 
         // 上传业务优先归为 upload；即使底层是 401/权限错误也保留上传入口语义
-        if (source.Contains("cloudbase", StringComparison.OrdinalIgnoreCase)
-            || source.Contains("upload", StringComparison.OrdinalIgnoreCase)
+        if (source.Contains("upload", StringComparison.OrdinalIgnoreCase)
             || message.Contains("上传", StringComparison.Ordinal)
             || message.Contains("upload", StringComparison.OrdinalIgnoreCase))
             return "upload";

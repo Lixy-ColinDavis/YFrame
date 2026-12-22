@@ -115,11 +115,8 @@ namespace YF_Manager
             _configValues["ApmEnabled"] = "true";
             _configValues["ApmServiceName"] = "YFrame";
             _configValues["ApmEnvironment"] = "uat";
-            // CloudBase 硬件表上传默认开启，API Key 已固定在源码
-            _configValues["CloudBaseEnabled"] = "true";
-            _configValues["CloudBaseEnvId"] = "worldwide-scorpion-d3c6y1e374741";
-            _configValues["CloudBaseHardwareTable"] = "yframe_hardware";
-            _configValues["CloudBaseHardwareRpc"] = "upsert_yframe_hardware";
+            // 硬件信息上报服务地址：客户端只需要地址，不需要 API Key 或环境变量
+            _configValues["HardwareServerUrl"] = "http://123.57.246.122";
             // 截图OCR插件屏幕缩放比例（百分比，默认125，范围100-200）
             _configValues["ScreenScale"] = "125";
             // 当前主题（下次启动恢复）
@@ -217,14 +214,8 @@ namespace YF_Manager
                 _configValues.TryAdd("ApmServiceName", "YFrame");
             if (!existingKeys.Contains("ApmEnvironment"))
                 _configValues.TryAdd("ApmEnvironment", "uat");
-            if (!existingKeys.Contains("CloudBaseEnabled"))
-                _configValues.TryAdd("CloudBaseEnabled", "true");
-            if (!existingKeys.Contains("CloudBaseEnvId"))
-                _configValues.TryAdd("CloudBaseEnvId", "worldwide-scorpion-d3c6y1e374741");
-            if (!existingKeys.Contains("CloudBaseHardwareTable"))
-                _configValues.TryAdd("CloudBaseHardwareTable", "yframe_hardware");
-            if (!existingKeys.Contains("CloudBaseHardwareRpc"))
-                _configValues.TryAdd("CloudBaseHardwareRpc", "upsert_yframe_hardware");
+            if (!existingKeys.Contains("HardwareServerUrl"))
+                _configValues.TryAdd("HardwareServerUrl", "http://123.57.246.122");
             if (!existingKeys.Contains("ScreenScale"))
                 _configValues.TryAdd("ScreenScale", "125");
             if (!existingKeys.Contains("Theme"))

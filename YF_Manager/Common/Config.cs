@@ -160,34 +160,15 @@ namespace YF_Manager
             set => Set(value);
         }
 
-        /// <summary>是否启用 CloudBase 硬件信息上传。</summary>
-        public static bool CloudBaseEnabled
+        /// <summary>
+        /// 硬件信息上报服务的基础地址（只填协议、主机和端口，不带接口路径）。
+        /// 上传接口固定为 /api/v1/hardware/upload，不需要 API Key 或环境变量；
+        /// 默认值对应当前 YF_NeonTest 后端所在服务器地址。
+        /// </summary>
+        public static string HardwareServerUrl
         {
-            // 默认开启：键缺失时的 fallback 必须与 YF_ConfigHelper.LoadDefaults() 的 "true" 保持一致，
-            // 避免配置文件中缺少该键时被意外静默关闭
-            get => string.Equals(Get("true"), "true", StringComparison.OrdinalIgnoreCase);
-            set => Set(value ? "true" : "false");
-        }
-
-        /// <summary>CloudBase 环境 ID。</summary>
-        public static string CloudBaseEnvId
-        {
-            get => Get("worldwide-scorpion-d3c6y1e374741");
-            set => Set(value);
-        }
-
-        /// <summary>CloudBase PostgreSQL 硬件表名。</summary>
-        public static string CloudBaseHardwareTable
-        {
-            get => Get("yframe_hardware");
-            set => Set(value);
-        }
-
-        /// <summary>CloudBase PostgreSQL 硬件 upsert RPC 名称。</summary>
-        public static string CloudBaseHardwareRpc
-        {
-            get => Get("upsert_yframe_hardware");
-            set => Set(value);
+            get => Get("http://123.57.246.122");
+            set => Set((value ?? string.Empty).Trim().TrimEnd('/'));
         }
 
         /// <summary>

@@ -25,7 +25,7 @@ YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架
 3. [技术架构](#3-技术架构)
 4. [核心设计](#4-核心设计)
 5. [插件生态](#5-插件生态)
-6. [硬件检查、腾讯云应用性能监控(APM)、云数据库CloudBase云端同步](#6-硬件检查与云端同步)
+6. [硬件检查、腾讯云应用性能监控(APM)、设备硬件信息上报（YServer）](#6-硬件检查与硬件信息上报)
 7. [发布、腾讯云对象存储(COS) 上传与自动更新](#7-上传与自动更新)
 8. [工程化与版本治理](#8-工程化与版本治理)
 9. [快速开始](#9-快速开始)
@@ -99,7 +99,7 @@ YFrame 工具集，个人项目展示
 - **工作任务**：多流程看板、步骤节点、连线、自动布局、完成进度、自动保存；
 - **日志系统**：AOP 自动记录、分类 HTML 日志、UI 实时回显；
 - **APM 可观测性**：OpenTelemetry Trace、硬件扫描标签、Error.<类型> Span、OTLP 上报；
-- **CloudBase 同步**：硬件扫描结果通过 PostgreSQL RPC 按 `device_name` upsert；
+- **YServer 上报**：硬件扫描结果通过免鉴权后端按 `device_name` upsert；
 - **性能监视器**：CPU / 内存采样、自绘 Sparkline；
 - **主题与语言**：运行时切换，无需重启；
 - **全局热键**：`Ctrl+Y`，按当前插件路由；
@@ -148,7 +148,7 @@ YFrame 工具集，个人项目展示
 | 配置 | `Config/config.conf` 键值配置 + `System.Text.Json` |
 | 密钥 | Windows DPAPI `CurrentUser` + 安装/更新引导文件 |
 | 可观测性 | OpenTelemetry Trace/Logs + OTLP → 腾讯云 APM |
-| 云端同步 | CloudBase PostgreSQL PostgREST RPC |
+| 硬件上报 | YServer（`POST /api/v1/hardware/upload`，免鉴权） |
 | COS | `Tencent.QCloud.Cos.Sdk` 简单上传 |
 | 系统能力 | WMI、Win32 P/Invoke（user32 / winmm / cfgmgr32 / gdi32） |
 | 截图 | `YF_ScreenCaptureCore`：GDI BitBlt，输出 BGRA 原始像素 |
@@ -188,7 +188,7 @@ YFrame 工具集，个人项目展示
 │ ShellLayout / PluginList / StatusBar / ToolboxHost          │
 │ LogService · PluginService · PluginCatalog · UpdateService  │
 │ WpfPluginViewFactory · WpfToolboxViewFactory                │
-│ WorkflowBoard · TelemetryService · CloudBaseHardwareService │
+│ WorkflowBoard · TelemetryService · HardwareReportService    │
 ├─────────────────────────────────────────────────────────────┤
 │ Cross-cutting                                               │
 │ DI 容器 · Castle AOP · YF_Messenger · Config · Logging       │
@@ -348,10 +348,10 @@ YFrame 的可靠性设计：
 安全边界：
 
 - APM Endpoint 是公开配置，Token 是秘密；
-- CloudBase 客户端只持有 Publishable Key，数据库写权限收敛到 RPC；
+- 硬件上报客户端只持有服务器地址，不携带 API Key；YServer 只开放上传接口并按设备名 upsert；
+- 当前硬件上报接口按需求不做鉴权，能访问该地址的调用方都可以按设备名写入或覆盖记录；生产环境应在网络层或反向代理层限制来源；
 - DPAPI 只保护落盘静态数据，不防同用户运行中的进程读取；
-- `YFrame.secrets.bootstrap` 是安装/更新下发通道，不是强保密容器；
-- 公开分发场景仍建议使用云函数代理或服务端签发短期凭证。
+- `YFrame.secrets.bootstrap` 是安装/更新下发通道，不是强保密容器。
 
 ### 4.7 插件供应链安全
 
@@ -519,7 +519,7 @@ plugins.json 原始字节
 
 ---
 
-## 6. 硬件检查与云端同步
+## 6. 硬件检查与硬件信息上报
 
 硬件检查是框架内置的系统级工具，不使用第三方硬件库，基于 WMI、注册表和 Win32 P/Invoke。
 
@@ -579,7 +579,7 @@ plugins.json 原始字节
 |---|---|---|
 | `app.startup` | 应用启动 | 启动主流程耗时 |
 | `hardware.scan` | 打开/刷新硬件检查 | WMI 采集耗时与硬件快照摘要 |
-| `cloudbase.upload` | 硬件扫描后上传 CloudBase | RPC 调用结果、HTTP 状态与重试上下文 |
+| `hardware.upload` | 硬件扫描后上报 YServer | 上传结果、HTTP 状态与错误上下文 |
 | `Error.<类型>` | 任意 Error 日志 | 错误分类 Span |
 
 `hardware.scan` 采用结构化标签而不是整段 JSON，便于 APM 侧做低基数筛选：
@@ -593,24 +593,25 @@ plugins.json 原始字节
 
 - 只有 `[Error]` 级日志进入 APM；
 - Error Span 名称直接使用异常类型名并移除 `Exception` 后缀，例如 `NullReferenceException` → `Error.NullReference`；
-- 没有异常对象时，按来源和消息兜底，例如 CloudBase 上传失败归类为 `Error.upload`；
+- 没有异常对象时，按来源和消息兜底，例如硬件上报失败归类为 `Error.upload`；
 - AOP 捕获的异常会携带原始类型和堆栈，因此框架方法失败也能进入 Error Span；
 - 日志正文保留在本地分类日志中，APM 只接收适合聚合的错误语义。
 
 当前没有自定义 Metric、CPU/内存指标曲线和 CLS 式日志检索，因此 APM 的定位是“链路与错误可观测”，不是完整日志仓库。
 
-### 6.6 CloudBase 硬件入库
+### 6.6 硬件信息上报（YServer）
 ![173464c6d7100295339705b8a37c075d.png](https://raw.gitcode.com/user-images/assets/7353928/be2df9a1-bf8e-443c-a42f-058b939911fb/173464c6d7100295339705b8a37c075d.png '173464c6d7100295339705b8a37c075d.png')
 
-硬件扫描完成后，后台调用 CloudBase PostgreSQL RPC，不允许匿名用户直接操作云数据库。客户端只调用 `upsert_yframe_hardware`，数据库函数内部使用 `INSERT ... ON CONFLICT (device_name)` 完成 upsert。
+硬件扫描完成后，客户端后台调用 YServer 的 `POST /api/v1/hardware/upload`。当前接口按需求不做鉴权，不需要 API Key，也不读取环境变量；客户端只需要 `HardwareServerUrl`。
 
 设计核心：
 
-- 客户端不持有表级 INSERT/UPDATE/DELETE 权限；
-- `anon` 只拥有函数 `EXECUTE` 权限；
-- `device_name` 唯一索引保证 upsert 语义；
-- 字段长度和写入逻辑固定在数据库函数中，客户端无法直接拼接 SQL；
-- 即使 Publishable Key 被提取，也只能调用受控函数，不能任意改表。
+- 客户端只持有服务器地址，不持有数据库连接串，也不直接访问数据库；
+- YServer 只允许上传：不提供查询、删除、按 id 更新等管理接口；
+- YServer 在事务中先按 `device_name` 查询：存在则更新，不存在则插入，并使用 `pg_advisory_xact_lock` 串行化同一设备的并发上传；
+- 请求字段为 `deviceName`、`cpu`、`gpu`、`memory`、`disk`，其中 `deviceName` 必填；
+- YServer 默认写入 Neon `yframe.device` 表；连接串和表名在 YServer 的 `appsettings.json` 中配置；
+- 能访问服务器地址的调用方都可以按设备名写入或覆盖记录；如需限制来源，应在网络层或反向代理层处理。
 
 字段映射：
 
@@ -621,19 +622,16 @@ plugins.json 原始字节
 | `gpu` | 全部 GPU 名称，多个用 ` | ` 分隔 |
 | `memory` | 内存容量与内存条数量 |
 | `disk` | 全部磁盘型号、容量、接口、介质 |
-| `updatetime` | 由数据库函数更新 |
-| `id` / `created_at` | 使用数据库默认值 |
+| `update_time` | 由 YServer 更新 |
+| `id` / `create_time` | 使用数据库默认值 |
 
 配置项：
 
 | 键 | 说明 |
 |---|---|
-| `CloudBaseEnabled` | 是否启用硬件入库 |
-| `CloudBaseEnvId` | CloudBase 环境 ID |
-| `CloudBaseHardwareTable` | 硬件表名，默认 `yframe_hardware` |
-| `CloudBaseHardwareRpc` | upsert RPC 名，默认 `upsert_yframe_hardware` |
+| `HardwareServerUrl` | YServer 基础地址，默认 `http://123.57.246.122` |
 
-CloudBase API Key 同样不写入配置，保存到 `%LocalAppData%\YFrame\secrets.dat`，由 DPAPI 保护；安装/更新引导文件可自动完成迁移。
+客户端不再需要 API Key；数据库连接串只保存在服务端 YServer 的 `appsettings.json` 中，由服务端保管。
 
 ---
 
@@ -826,7 +824,8 @@ YFrame/
 │   ├── Service/
 │   │   ├── Abstractions/        # IUiDispatcher / IWindowService / IDialogService
 │   │   ├── Telemetry/           # OpenTelemetry / APM
-│   │   ├── CloudBase/           # 硬件表上传
+│   │   ├── Hardware/            # YServer 硬件上传
+│   │   ├── CloudBase/           # 旧 CloudBase 兼容入口（已 Obsolete）
 │   │   ├── Security/            # DPAPI / 引导迁移
 │   │   └── WorkflowStorage.cs
 │   ├── View/UC/
@@ -906,10 +905,7 @@ ViewModel 只需实现插件标识、显示名称、命令入口和回调事件�
 | `ApmEnabled` | 是否启用 APM OpenTelemetry，默认 `true` |
 | `ApmServiceName` | APM 服务名，默认 `YFrame` |
 | `ApmEnvironment` | APM 环境，默认 `uat` |
-| `CloudBaseEnabled` | 是否上传硬件信息，默认 `true` |
-| `CloudBaseEnvId` | CloudBase 环境 ID |
-| `CloudBaseHardwareTable` | 硬件表名，默认 `yframe_hardware` |
-| `CloudBaseHardwareRpc` | 硬件 upsert RPC 名，默认 `upsert_yframe_hardware` |
+| `HardwareServerUrl` | 硬件上报服务地址，默认 `http://123.57.246.122`，不需要 API Key |
 
 其他本地数据：
 
@@ -929,7 +925,8 @@ COS 上传器不会把 SecretId/SecretKey 写入配置，只在运行时从 `Sec
 - 自动更新已内置清单签名校验（ECDSA P-256 + SHA-256）和包 SHA-256 校验；生产环境仍建议增加 Authenticode 校验；
 - 更新器为框架依赖单文件，目标机器需要 .NET 8 Desktop Runtime；安装器为自包含单文件；
 - APM 当前只上报 Trace 和 Error Span，不包含 CPU/内存 Metric；APM 控制台没有 CLS 式日志检索，完整日志需接 CLS；
-- CloudBase 使用 Publishable Key 时对应 `anon` 角色，只授予 upsert RPC 的 `EXECUTE`，并撤销表级 INSERT/UPDATE/DELETE；Publishable Key 可被客户端提取，生产环境建议改用云函数代理。
+- 硬件上报接口按需求不鉴权，任意能访问服务器地址的调用方都可以按设备名写入或覆盖数据；生产环境应在网络层或反向代理层限制来源；
+- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端配置中，客户端不持有数据库凭据。
 - 工作任务目前只做本地 JSON 持久化，不做多端同步或协作；
 - `YFrame.upload.cos` 依赖本地 `SecretKey.csv`，不会保存 SecretId/SecretKey；公开分发前应改用临时凭证或服务端上传；
 - 上传器输出目录与 `YFrame.Sign` 一致，均在 `YFrame.Pack/bin/{Configuration}/net8.0-windows/`。

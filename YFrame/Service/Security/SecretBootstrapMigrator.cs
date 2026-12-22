@@ -39,8 +39,7 @@ public static class SecretBootstrapMigrator
             if (payload == null || payload.Version <= 0)
                 return false;
 
-            if (string.IsNullOrWhiteSpace(payload.ApmToken)
-                && string.IsNullOrWhiteSpace(payload.CloudBaseApiKey))
+            if (string.IsNullOrWhiteSpace(payload.ApmToken))
                 return false;
 
             DpapiSecretStore.Save(payload);
