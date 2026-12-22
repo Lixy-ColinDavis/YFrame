@@ -55,7 +55,7 @@ YFrame.sln
 |---|---|---|---|
 | `YFrame` | `YFrame/YFrame.csproj` | WPF App | Shell、主 ViewModel、插件运行时、工具箱、更新检查 |
 | `YF_Manager` | `YF_Manager/YF_Manager.csproj` | Class Library | 插件契约、AOP、配置、Mediator、日志、通用工具 |
-| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 137 个测试 |
+| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 145 个测试 |
 | `YFrame.Installer` | `YFrame.Installer/YFrame.Installer.csproj` | WPF App | 向导式安装器，自包含单文件 |
 | `YFrame.Pack` | `YFrame.Pack/YFrame.Pack.csproj` | WPF App | ZIP 差异、增量包、版本清单 |
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
@@ -594,6 +594,7 @@ YFrame/
 │   ├── Common/Tools/YF_ConfigHelper.cs
 │   ├── Common/Tools/YF_ZipHelper.cs
 │   ├── Common/Tools/YF_Sha256Hasher.cs
+│   ├── Common/Tools/YF_PasswordHasher.cs
 │   ├── Common/Tools/YF_ScreenCaptureCore.cs
 │   ├── Controls/ScreenSelectionLayer.cs
 │   ├── Common/Tools/YF_ManifestSigner.cs
@@ -661,7 +662,7 @@ dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
 
 ```text
 0 errors
-137 tests passed
+145 tests passed
 ```
 
 如果 WPF 进程占用输出文件：
