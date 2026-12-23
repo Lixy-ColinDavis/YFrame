@@ -13,6 +13,7 @@ using System.Windows;
 using YF_Manager;
 using YFrame.Service;
 using YFrame.Service.Abstractions;
+using YFrame.Service.Auth;
 using YFrame.Service.Security;
 using YFrame.Service.Telemetry;
 using YFrame.View;
@@ -98,6 +99,8 @@ namespace YFrame
                 return;
             }
 
+            // 默认离线启动：直接进入主窗口，不强制登录。
+            // 本地若保存了 Token，启动后在后台静默校验并更新登录状态；失败时保持离线。
             // 构建 DI 容器
             var services = new ServiceCollection();
             ConfigureServices(services);
@@ -111,6 +114,65 @@ namespace YFrame
             var mainWindow = provider.GetRequiredService<MainWindow>();
             ShutdownMode = ShutdownMode.OnLastWindowClose;
             mainWindow.Show();
+
+            // 不阻塞启动：自动登录失败不弹窗，应用保持离线可用。
+            _ = TryAutoLoginAsync(mainWindow);
+        }
+
+        /// <summary>
+        /// 启动后静默尝试自动登录：读取本地保存的 Token，调用 YServer 校验并更新主窗口登录状态。
+        /// 网络异常或服务不可用时保持离线，不清除本地 Token，也不弹出登录窗口。
+        /// </summary>
+        /// <param name="mainWindow">已经显示的主窗口，用于刷新右上角登录入口。</param>
+        private static async Task TryAutoLoginAsync(MainWindow mainWindow)
+        {
+            StoredAuthToken stored = AuthTokenStore.Load();
+            if (string.IsNullOrWhiteSpace(stored.Token) || AuthSession.Current is not null)
+                return;
+
+            // 本地记录的过期时间已过：清理本地缓存，保持离线。
+            if (stored.ExpiresAt is DateTimeOffset expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+            {
+                AuthTokenStore.Clear();
+                return;
+            }
+
+            try
+            {
+                AuthSession? session = await AuthApiService.ValidateTokenAsync(stored.Token);
+
+                // 等待期间用户可能已经手动登录，或者已经退出登录；不能用旧 Token 覆盖当前状态。
+                if (AuthSession.Current is not null)
+                    return;
+
+                StoredAuthToken latestStored = AuthTokenStore.Load();
+                if (!string.Equals(latestStored.Token, stored.Token, StringComparison.Ordinal))
+                    return;
+
+                if (session is null)
+                {
+                    // 服务端明确判定 Token 无效或过期，清理本地缓存。
+                    AuthTokenStore.Clear();
+                    return;
+                }
+
+                AuthTokenStore.Save(new StoredAuthToken
+                {
+                    Token = session.Token,
+                    Username = session.Username,
+                    ExpiresAt = session.ExpiresAt
+                });
+                AuthSession.Current = session;
+
+                // 窗口已关闭时不再更新界面，应用本身即将退出。
+                if (mainWindow.IsLoaded)
+                    mainWindow.ApplyAuthSession(session);
+            }
+            catch (Exception ex)
+            {
+                // 网络异常时保留 Token，下一次启动继续尝试；当前保持离线可用。
+                YF_Manager_Main.logger?.ErrorInfo("AutoLogin", ex.Message);
+            }
         }
 
         /// <summary>是否成功持有单实例互斥锁。</summary>

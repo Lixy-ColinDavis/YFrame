@@ -10,6 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
+using YFrame.Service.Auth;
 using YFrame.ViewModel;
 using YFrame.View;
 using YFrame.View.PluginHost;
@@ -221,6 +222,9 @@ namespace YFrame
             InitializeComponent();
             DataContext = viewModel;
 
+            // 应用默认离线启动；如果 App 已经完成静默自动登录，这里同步右上角状态。
+            ApplyAuthSession(AuthSession.Current);
+
             // 性能监视器属于 View，由窗口创建，不进入 ViewModel
             PerformanceHost.Content = new PerformanceMonitor();
 
@@ -237,6 +241,102 @@ namespace YFrame
             // 注册 ESC 键退出全屏
             PreviewKeyDown += MainWindow_PreviewKeyDown;
         }
+
+        /// <summary>
+        /// 菜单栏最右侧登录入口：未登录时打开登录窗口，已登录时点击执行退出登录。
+        /// </summary>
+        private async void LoginEntryButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (AuthSession.Current is null)
+            {
+                ShowLoginWindow();
+                return;
+            }
+
+            await LogoutAsync();
+        }
+
+        /// <summary>
+        /// 文件菜单里的退出登录入口。
+        /// </summary>
+        private async void LogoutMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            await LogoutAsync();
+        }
+
+        /// <summary>
+        /// 刷新右上角登录入口：离线显示“登录”，已登录显示当前用户名。
+        /// </summary>
+        /// <param name="session">当前会话；null 表示离线状态。</param>
+        public void ApplyAuthSession(AuthSession? session)
+        {
+            if (session is null)
+            {
+                LoginEntryButton.Content = R("key_LoginButton");
+                LoginEntryButton.ToolTip = R("key_LoginButton");
+                return;
+            }
+
+            LoginEntryButton.Content = $"👤 {session.Username}";
+            LoginEntryButton.ToolTip = R("key_Logout");
+        }
+
+        /// <summary>
+        /// 打开登录弹窗；登录成功后更新当前会话和右上角状态。
+        /// </summary>
+        private void ShowLoginWindow()
+        {
+            StoredAuthToken stored = AuthTokenStore.Load();
+            var loginWindow = new LoginWindow(stored.Username)
+            {
+                Owner = this
+            };
+
+            if (loginWindow.ShowDialog() == true && loginWindow.Session is not null)
+            {
+                AuthSession.Current = loginWindow.Session;
+                ApplyAuthSession(loginWindow.Session);
+            }
+        }
+
+        /// <summary>
+        /// 退出当前登录账号：通知服务端删除 Token，清理本地 DPAPI 数据并回到离线状态。
+        /// </summary>
+        private async Task LogoutAsync()
+        {
+            if (MessageBox.Show(
+                    R("key_LogoutConfirm"),
+                    "YFrame",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            string? token = AuthSession.Current?.Token;
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                await AuthApiService.LogoutAsync(token);
+            }
+
+            AuthTokenStore.Clear();
+            AuthSession.Current = null;
+            ApplyAuthSession(null);
+
+            MessageBox.Show(
+                R("key_LogoutDone"),
+                "YFrame",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+
+        /// <summary>
+        /// 从应用语言资源读取字符串。
+        /// </summary>
+        /// <param name="key">资源键名。</param>
+        /// <returns>本地化文本；找不到时返回键名本身。</returns>
+        private static string R(string key)
+            => Application.Current?.TryFindResource(key) as string ?? key;
 
         /// <summary>
         /// 插件激活事件：在 View 层创建并承载插件 UserControl。

@@ -530,4 +530,23 @@
     <sys:String x:Key="key_PluginManager_ManifestLabel">清单地址</sys:String>
     <sys:String x:Key="key_PluginManager_TcpHint">从插件服务器 /api/plugins 获取列表和下载地址</sys:String>
     <sys:String x:Key="key_PluginManager_HttpsHint">从 COS plugins.json 获取列表，并按清单中的 URL 下载</sys:String>
+
+    <!--登录-->
+    <sys:String x:Key="key_LoginTitle">登录 YFrame</sys:String>
+    <sys:String x:Key="key_LoginSubtitle">使用 YServer 账号继续使用 YFrame</sys:String>
+    <sys:String x:Key="key_LoginUsername">用户名</sys:String>
+    <sys:String x:Key="key_LoginPassword">密码</sys:String>
+    <sys:String x:Key="key_LoginButton">登录</sys:String>
+    <sys:String x:Key="key_LoginCancel">退出</sys:String>
+    <sys:String x:Key="key_LoginAutoLogin">自动登录并保存 Token</sys:String>
+    <sys:String x:Key="key_LoginLoggingIn">正在登录...</sys:String>
+    <sys:String x:Key="key_LoginUsernameRequired">请输入用户名。</sys:String>
+    <sys:String x:Key="key_LoginPasswordRequired">请输入密码。</sys:String>
+    <sys:String x:Key="key_LoginInvalid">用户名或密码错误。</sys:String>
+    <sys:String x:Key="key_LoginNetworkError">无法连接登录服务器，请检查网络和服务器地址。</sys:String>
+    <sys:String x:Key="key_LoginServerError">登录服务异常，请稍后重试。</sys:String>
+    <sys:String x:Key="key_LoginServerInvalid">服务器地址配置无效。</sys:String>
+    <sys:String x:Key="key_Logout">退出登录</sys:String>
+    <sys:String x:Key="key_LogoutConfirm">确定退出当前账号吗？</sys:String>
+    <sys:String x:Key="key_LogoutDone">已退出登录，当前为离线状态。</sys:String>
 </ResourceDictionary>

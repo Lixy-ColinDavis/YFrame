@@ -90,7 +90,13 @@ base.OnStartup
   → 构建 DI 容器
   → 初始化插件兼容入口（YF_Messenger.Instance）
   → 解析 MainWindow
-  → Show
+  → Show（默认离线可用，不等待登录）
+  → 后台读取 %LocalAppData%\YFrame\auth.dat
+       ├─ 无 Token/本地已过期：保持离线
+       ├─ 有 Token：调用 YServer GET /api/v1/auth/me 校验
+       │    ├─ 有效：更新 AuthSession 和主窗口右上角登录状态
+       │    └─ 401：清理本地 Token，保持离线
+       └─ 网络异常：保留 Token，保持离线，不弹登录窗口
 ```
 
 ### 更新器接替
@@ -258,6 +264,8 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `WpfToolboxViewFactory` | View 层工具视图工厂、注册表、视图缓存 |
 | `UpdateService` | 远端版本检查、三天跳过、启动 updater |
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
+| `AuthApiService` | 调用 YServer 登录、当前会话校验和退出登录接口 |
+| `AuthTokenStore` | 用 DPAPI 将自动登录 Token 保存到 `%LocalAppData%\YFrame\auth.dat` |
 | `HardwareReportService` | 硬件结果上报到 YServer，服务端按 `device_name` upsert |
 | `HardwareInfoService` | WMI/注册表/PCIe/多显示器/音频信息，并写入硬件摘要 Span |
 | `AudioTestService` | `winmm.dll` 播放/录音、电平 |
@@ -365,11 +373,24 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 当前接口不需要 API Key，也不读取环境变量；客户端只持有服务器地址；
 - 请求字段：`deviceName`、`cpu`、`gpu`、`memory`、`disk`；`deviceName` 必填；
 - 后端项目：`..\YServer\YServer\YServer.csproj`（与 YFrame 同级的 YServer 目录）；
-- YServer 只开放上传接口，不提供查询、删除、按 id 更新等管理接口；
+- YServer 的硬件上传接口不提供查询、删除、按 id 更新等管理接口；
 - YServer 在服务端按 `device_name` 查询：存在则更新，不存在则插入；事务内使用 `pg_advisory_xact_lock` 串行化同一设备的并发上传；
 - 默认目标为 `YF_NeonTest` 使用的 Neon `yframe` 数据库 `device` 表；连接串和表名在 YServer 的 `appsettings.json` 中配置；
 - 客户端不持有数据库连接串，也不直接访问数据库；
 - 当前接口按需求不做鉴权，能访问服务器地址的调用方都可以按设备名写入或覆盖记录；生产环境如需限制来源，应在网络、防火墙或反向代理层处理。
+
+### 8.3 离线启动、登录与自动登录
+
+- 应用默认离线启动：`App.OnStartup` 直接创建并显示主窗口，不弹出登录窗口，也不等待登录；
+- 菜单栏最右侧是登录入口：离线显示“登录”，已登录显示 `👤 用户名`；点击离线入口才打开 `View/LoginWindow.xaml`，点击已登录用户名执行退出登录；
+- 登录窗口不显示服务器地址，只显示用户名、密码、自动登录复选框和错误提示；
+- 启动后在后台读取 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），有 Token 时调用 `GET /api/v1/auth/me` 静默校验；成功后更新会话和右上角状态，失败或网络异常保持离线且不弹窗；
+- 登录窗口通过 `Service/Auth/AuthApiService.cs` 调用 `POST /api/v1/auth/login`，成功后按“自动登录”复选框保存或清理 Token；
+- 登录接口失败统一提示，客户端不记录密码；Token 只在内存、DPAPI 文件和 Authorization 请求头中使用；
+- 服务端 Token 固定在签发后 30 天过期；校验不延长有效期；
+- 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
+- 登录与硬件上报共用 `Config.HardwareServerUrl` 配置；
+- 登录请求必须走 HTTPS，当前 `http://123.57.246.122` 仅适合内网/测试环境。
 
 ---
 
@@ -504,7 +525,7 @@ dotnet publish YFrame.Installer/YFrame.Installer.csproj -c Release -p:PublishPro
 | `ApmEnabled` | 是否启用 APM OpenTelemetry，默认 `true` |
 | `ApmServiceName` | APM 服务名，默认 `YFrame` |
 | `ApmEnvironment` | APM 环境，默认 `uat` |
-| `HardwareServerUrl` | 硬件上报服务地址，默认 `http://123.57.246.122`，不需要 API Key |
+| `HardwareServerUrl` | YServer 基础地址（登录与硬件上报共用），默认 `http://123.57.246.122` |
 
 ---
 
@@ -574,9 +595,11 @@ YFrame/
 │   ├── MainWindowViewModel.cs
 │   ├── Service/*.cs
 │   ├── Service/Telemetry/        # OpenTelemetry / APM
+│   ├── Service/Auth/             # 登录接口客户端、会话与 Token 存储
 │   ├── Service/Hardware/         # YServer 硬件上传
 │   ├── Service/CloudBase/        # 旧 CloudBase 兼容入口（已 Obsolete）
 │   ├── Service/Security/         # DPAPI / 引导迁移
+│   ├── View/LoginWindow.xaml     # 启动登录窗口
 │   ├── Service/Abstractions/     # UI 服务接口
 │   ├── ViewModel/                # ShellLayout / PluginList / StatusBar / ToolboxHost
 │   ├── View/UC/Workflow/         # GraphRenderer / InteractionController
@@ -647,7 +670,10 @@ YFrame/
 - `.sln` 的 CI 只构建核心 + 测试，不构建 Pack/update/插件；
 - APM 目前只有 Trace/Error Span，没有 CPU/内存 Metric，也没有 CLS 式日志检索；
 - 硬件上报按当前需求不鉴权，客户端只需要 `HardwareServerUrl`；任意能访问该地址的调用方都可以按设备名写入或覆盖数据，生产环境应在网络层或反向代理层限制来源；
-- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端 `appsettings.json`，客户端不持有数据库凭据。
+- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端 `appsettings.json`，客户端不持有数据库凭据；
+- YFrame 默认离线可用，不强制登录；右上角菜单栏提供登录入口，点击后才打开登录窗口；
+- 自动登录 Token 保存在 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），服务端 Token 固定 30 天过期，客户端启动后静默调用 `/api/v1/auth/me` 校验；
+- 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在。
 
 ---
 

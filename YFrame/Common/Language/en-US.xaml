@@ -530,4 +530,23 @@
     <sys:String x:Key="key_PluginManager_ManifestLabel">Manifest</sys:String>
     <sys:String x:Key="key_PluginManager_TcpHint">Read the plugin list from /api/plugins and download from the plugin server</sys:String>
     <sys:String x:Key="key_PluginManager_HttpsHint">Read plugins.json from COS and download each plugin by its manifest URL</sys:String>
+
+    <!--Login-->
+    <sys:String x:Key="key_LoginTitle">Sign in to YFrame</sys:String>
+    <sys:String x:Key="key_LoginSubtitle">Sign in with your YServer account to continue</sys:String>
+    <sys:String x:Key="key_LoginUsername">Username</sys:String>
+    <sys:String x:Key="key_LoginPassword">Password</sys:String>
+    <sys:String x:Key="key_LoginButton">Sign In</sys:String>
+    <sys:String x:Key="key_LoginCancel">Exit</sys:String>
+    <sys:String x:Key="key_LoginAutoLogin">Remember me and save token</sys:String>
+    <sys:String x:Key="key_LoginLoggingIn">Signing in...</sys:String>
+    <sys:String x:Key="key_LoginUsernameRequired">Please enter your username.</sys:String>
+    <sys:String x:Key="key_LoginPasswordRequired">Please enter your password.</sys:String>
+    <sys:String x:Key="key_LoginInvalid">Incorrect username or password.</sys:String>
+    <sys:String x:Key="key_LoginNetworkError">Unable to reach the login server. Check the network and server address.</sys:String>
+    <sys:String x:Key="key_LoginServerError">The login service returned an error. Please try again later.</sys:String>
+    <sys:String x:Key="key_LoginServerInvalid">The configured server address is invalid.</sys:String>
+    <sys:String x:Key="key_Logout">Sign Out</sys:String>
+    <sys:String x:Key="key_LogoutConfirm">Sign out of the current account?</sys:String>
+    <sys:String x:Key="key_LogoutDone">You have been signed out. You are now offline.</sys:String>
 </ResourceDictionary>

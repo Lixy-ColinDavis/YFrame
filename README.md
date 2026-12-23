@@ -350,6 +350,7 @@ YFrame 的可靠性设计：
 - APM Endpoint 是公开配置，Token 是秘密；
 - 硬件上报客户端只持有服务器地址，不携带 API Key；YServer 只开放上传接口并按设备名 upsert；
 - 当前硬件上报接口按需求不做鉴权，能访问该地址的调用方都可以按设备名写入或覆盖记录；生产环境应在网络层或反向代理层限制来源；
+- 登录 Token 使用 DPAPI 保存到 `%LocalAppData%\YFrame\auth.dat`，服务端只保存 Token 的 SHA-256 哈希；登录密码只在请求期间存在，客户端不持久化密码；
 - DPAPI 只保护落盘静态数据，不防同用户运行中的进程读取；
 - `YFrame.secrets.bootstrap` 是安装/更新下发通道，不是强保密容器。
 
@@ -403,6 +404,31 @@ plugins.json 原始字节
 - 加载前校验哈希，不匹配拒绝加载；
 - 没有安装记录的旧插件按 legacy 处理并提示重新安装；
 - TCP 插件源没有签名清单，当前直接拒绝安装，避免留下无校验旁路。
+
+### 4.8 离线启动、登录与自动登录
+
+YFrame 默认离线启动，不强制登录：
+
+1. `App.OnStartup` 直接创建并显示主窗口，不弹出登录窗口，也不等待登录；
+2. 菜单栏最右侧显示登录入口：离线时显示“登录”，已登录时显示 `👤 用户名`；
+3. 点击“登录”后才打开 `View/LoginWindow.xaml`；点击已登录用户名执行退出登录；
+4. 登录窗口包含用户名、密码、自动登录复选框、错误提示和登录/退出按钮，不显示服务器地址；
+5. 启动后后台读取 `%LocalAppData%\YFrame\auth.dat`，有 Token 时静默调用 `GET /api/v1/auth/me` 校验；
+6. 校验成功更新登录状态；401 或本地过期时清理 Token，网络异常时保留 Token 并保持离线。
+
+界面上：
+
+- 主窗口右上角登录入口在帮助菜单同一行的最右侧；
+- 文件菜单也提供“退出登录”；
+- 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
+- 登录与硬件上报共用 `Config.HardwareServerUrl`。
+
+安全边界：
+
+- 登录密码只在 HTTPS 请求期间以明文传输，客户端不保存密码、不把密码写入日志；
+- 自动登录 Token 使用 DPAPI CurrentUser 加密保存，换 Windows 用户或机器后无法解密；
+- 服务端保存密码的 PBKDF2 哈希和 Token 的 SHA-256 哈希，Token 固定 30 天过期；
+- 当前默认服务器地址是 HTTP，正式部署前必须在反向代理或 Kestrel 上启用 HTTPS。
 
 ---
 
@@ -629,7 +655,7 @@ plugins.json 原始字节
 
 | 键 | 说明 |
 |---|---|
-| `HardwareServerUrl` | YServer 基础地址，默认 `http://123.57.246.122` |
+| `HardwareServerUrl` | YServer 基础地址（登录与硬件上报共用），默认 `http://123.57.246.122` |
 
 客户端不再需要 API Key；数据库连接串只保存在服务端 YServer 的 `appsettings.json` 中，由服务端保管。
 
@@ -905,7 +931,7 @@ ViewModel 只需实现插件标识、显示名称、命令入口和回调事件�
 | `ApmEnabled` | 是否启用 APM OpenTelemetry，默认 `true` |
 | `ApmServiceName` | APM 服务名，默认 `YFrame` |
 | `ApmEnvironment` | APM 环境，默认 `uat` |
-| `HardwareServerUrl` | 硬件上报服务地址，默认 `http://123.57.246.122`，不需要 API Key |
+| `HardwareServerUrl` | YServer 基础地址（登录与硬件上报共用），默认 `http://123.57.246.122` |
 
 其他本地数据：
 
@@ -926,7 +952,10 @@ COS 上传器不会把 SecretId/SecretKey 写入配置，只在运行时从 `Sec
 - 更新器为框架依赖单文件，目标机器需要 .NET 8 Desktop Runtime；安装器为自包含单文件；
 - APM 当前只上报 Trace 和 Error Span，不包含 CPU/内存 Metric；APM 控制台没有 CLS 式日志检索，完整日志需接 CLS；
 - 硬件上报接口按需求不鉴权，任意能访问服务器地址的调用方都可以按设备名写入或覆盖数据；生产环境应在网络层或反向代理层限制来源；
-- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端配置中，客户端不持有数据库凭据。
+- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端配置中，客户端不持有数据库凭据；
+- YFrame 默认离线可用，不强制登录；菜单栏右上角提供登录入口，点击后才打开登录窗口；
+- 自动登录 Token 保存在本机 DPAPI 文件，服务端固定 30 天过期；启动后静默校验，YServer 不可达时保持离线；
+- 登录默认使用 HTTP 服务器地址，正式环境必须配置 HTTPS；当前未实现注册、用户管理、修改密码和找回密码。
 - 工作任务目前只做本地 JSON 持久化，不做多端同步或协作；
 - `YFrame.upload.cos` 依赖本地 `SecretKey.csv`，不会保存 SecretId/SecretKey；公开分发前应改用临时凭证或服务端上传；
 - 上传器输出目录与 `YFrame.Sign` 一致，均在 `YFrame.Pack/bin/{Configuration}/net8.0-windows/`。

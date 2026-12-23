@@ -1,0 +1,104 @@
+<Window x:Class="YFrame.View.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource key_LoginTitle}"
+        Width="430"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Icon="/Common/Images/Logo.png"
+        Background="Transparent"
+        FontFamily="{DynamicResource UiFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        Loaded="Window_Loaded">
+    <Border Background="{DynamicResource WindowBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="28,24,28,24">
+        <StackPanel>
+            <!-- 标题行：左侧拖拽区，右侧关闭按钮 -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            Background="Transparent"
+                            MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Border Width="38" Height="38" CornerRadius="11"
+                            Background="{DynamicResource AccentGradientBrush}">
+                        <TextBlock Text="YF" FontSize="11" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentForegroundBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource key_LoginTitle}"
+                                   FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="YF Tools" FontSize="10.5"
+                                   Foreground="{DynamicResource SubtleTextBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="1" Style="{StaticResource IconButton}"
+                        Content="✕" Click="CloseButton_Click"
+                        ToolTip="{DynamicResource key_Close}"
+                        AutomationProperties.Name="{DynamicResource key_Close}"/>
+            </Grid>
+
+            <TextBlock Text="{DynamicResource key_LoginSubtitle}"
+                       FontSize="12" LineHeight="20"
+                       Foreground="{DynamicResource SubtleTextBrush}"
+                       TextWrapping="Wrap" Margin="0,10,0,0"/>
+
+            <TextBlock Text="{DynamicResource key_LoginUsername}"
+                       FontSize="11" Foreground="{DynamicResource SubtleTextBrush}"
+                       Margin="0,18,0,4"/>
+            <TextBox x:Name="UsernameBox"
+                     MinHeight="34"
+                     MaxLength="256"
+                     AutomationProperties.Name="{DynamicResource key_LoginUsername}"/>
+
+            <TextBlock Text="{DynamicResource key_LoginPassword}"
+                       FontSize="11" Foreground="{DynamicResource SubtleTextBrush}"
+                       Margin="0,12,0,4"/>
+            <PasswordBox x:Name="PasswordBox"
+                         MinHeight="34"
+                         MaxLength="512"
+                         KeyDown="PasswordBox_KeyDown"
+                         AutomationProperties.Name="{DynamicResource key_LoginPassword}"/>
+
+            <CheckBox x:Name="AutoLoginCheckBox"
+                      Content="{DynamicResource key_LoginAutoLogin}"
+                      IsChecked="True"
+                      Margin="0,14,0,0"/>
+
+            <TextBlock x:Name="ErrorText"
+                       Foreground="{DynamicResource DangerBrush}"
+                       FontSize="11.5" LineHeight="19"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed"
+                       Margin="0,10,0,0"/>
+
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="0,18,0,0">
+                <Button Content="{DynamicResource key_LoginCancel}"
+                        IsCancel="True"
+                        Click="CancelButton_Click"
+                        Margin="0,0,8,0"/>
+                <Button x:Name="LoginButton"
+                        Content="{DynamicResource key_LoginButton}"
+                        Style="{StaticResource PrimaryButton}"
+                        IsDefault="True"
+                        Click="LoginButton_Click"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -161,9 +161,9 @@ namespace YF_Manager
         }
 
         /// <summary>
-        /// 硬件信息上报服务的基础地址（只填协议、主机和端口，不带接口路径）。
-        /// 上传接口固定为 /api/v1/hardware/upload，不需要 API Key 或环境变量；
-        /// 默认值对应当前 YF_NeonTest 后端所在服务器地址。
+        /// YServer 的基础地址（只填协议、主机和端口，不带接口路径）。
+        /// 登录接口为 /api/v1/auth/*，硬件上报接口为 /api/v1/hardware/upload；
+        /// 客户端不需要 API Key 或环境变量，默认值对应当前服务器地址。
         /// </summary>
         public static string HardwareServerUrl
         {

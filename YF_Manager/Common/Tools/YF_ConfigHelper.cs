@@ -115,7 +115,7 @@ namespace YF_Manager
             _configValues["ApmEnabled"] = "true";
             _configValues["ApmServiceName"] = "YFrame";
             _configValues["ApmEnvironment"] = "uat";
-            // 硬件信息上报服务地址：客户端只需要地址，不需要 API Key 或环境变量
+            // YServer 基础地址：登录和硬件上报共用，客户端不需要 API Key 或环境变量
             _configValues["HardwareServerUrl"] = "http://123.57.246.122";
             // 截图OCR插件屏幕缩放比例（百分比，默认125，范围100-200）
             _configValues["ScreenScale"] = "125";
