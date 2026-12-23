@@ -11,6 +11,7 @@ namespace YFrame.Service.Device;
 
 /// <summary>
 /// 向 YServer 记录当前登录用户正在使用本机。
+/// 由硬件检测成功后触发；登录/自动登录本身不调用本服务。
 /// 服务端从 Token 解析用户 id，客户端只上报设备名称，不发送用户 id。
 /// </summary>
 public static class DeviceUsageService

@@ -266,7 +266,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
 | `AuthApiService` | 调用 YServer 登录、当前会话校验和退出登录接口 |
 | `AuthTokenStore` | 用 DPAPI 将自动登录 Token 保存到 `%LocalAppData%\YFrame\auth.dat` |
-| `DeviceUsageService` | 登录/自动登录后上报本机设备名，服务端记录 `device.last_user_id` |
+| `DeviceUsageService` | 检测硬件成功后上报本机设备名，服务端记录 `device.last_user_id` |
 | `WorkflowApiService` | 使用当前登录 Token 上传/下载用户工作流 |
 | `HardwareReportService` | 硬件结果上报到 YServer，服务端按 `device_name` upsert |
 | `HardwareInfoService` | WMI/注册表/PCIe/多显示器/音频信息，并写入硬件摘要 Span |
@@ -389,7 +389,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 登录窗口为自定义无边框圆角卡片（主题画刷、独立阴影层、居中于主窗口）；退出登录确认和成功提示使用 `View/ThemedDialogWindow.xaml`，不使用原生 `MessageBox`；
 - 启动后在后台读取 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），有 Token 时调用 `GET /api/v1/auth/me` 静默校验；成功后更新会话和右上角状态，失败或网络异常保持离线且不弹窗；
 - 登录窗口通过 `Service/Auth/AuthApiService.cs` 调用 `POST /api/v1/auth/login`，成功后按“自动登录”复选框保存或清理 Token；
-- 手动登录和后台自动登录成功后，都会调用 `DeviceUsageService.RecordAsync` 上报本机设备名；服务端从 Token 解析用户 id 并更新 `device.last_user_id`；
+- 登录和自动登录只做身份校验与工作流同步，不修改 `device` 表；
 - 登录接口失败统一提示，客户端不记录密码；Token 只在内存、DPAPI 文件和 Authorization 请求头中使用；
 - 服务端 Token 固定在签发后 30 天过期；校验不延长有效期；
 - 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
@@ -399,7 +399,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 ### 8.4 工作流同步
 
 - 服务端接口：`GET /api/v1/workflow`、`PUT /api/v1/workflow`，均要求 `Authorization: Bearer`；
-- 服务端表：`public.user_workflow`，按 `(user_id, username)` 每个用户保存一份完整 `WorkflowDocument` JSON；
+- 服务端表：`public.user_workflow`，以 `user_id` 为唯一键，每个用户保存一份完整 `WorkflowDocument` JSON；
 - 客户端服务：`YFrame/Service/Workflow/WorkflowApiService.cs`；
 - 登录窗口关闭后、以及启动后台自动登录成功后，调用 `GET` 下载当前用户工作流，使用 `WorkflowBoardViewModel.ReplaceWithJson` 替换本地数据并保存到 `Config/Workflows/workflows.json`；
 - `ReplaceWithJson` 后必须把 `_document.Flows` 重新指向界面绑定的 `Flows` 集合；`SaveNow` 和 `ExportJson` 也做防御性同步，确保云端替换后新建、删除、排序的流程能进入本地文件和上传 JSON；
@@ -410,7 +410,8 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 
 ### 8.5 设备最后使用用户
 
-- 手动登录和自动登录成功后，`MainWindow` / `App` 会并行调用 `DeviceUsageService.RecordAsync`，上报 `Environment.MachineName`；
+- 登录和自动登录不触发设备使用上报，也不修改 `device` 表；
+- 检测硬件并成功上传后，如果当前已登录，`HardwareReportService` 会调用 `DeviceUsageService.RecordAsync`，上报硬件快照中的计算机名；未登录时只更新硬件摘要；
 - 请求为 `POST /api/v1/device/usage`，携带当前 Bearer Token，请求体只包含 `deviceName`；
 - 服务端根据 Token 得到用户 id，更新 `device.last_user_id`；同一用户可以在多台设备上出现，该字段没有唯一约束；
 - 设备行不存在时服务端会创建仅含设备名和最后用户的记录，后续硬件上传补齐硬件摘要；
@@ -702,7 +703,7 @@ YFrame/
 - 自动登录 Token 保存在 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），服务端 Token 固定 30 天过期，客户端启动后静默调用 `/api/v1/auth/me` 校验；
 - 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在；
 - 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地工作流，服务器无记录时保留本地；
-- 设备最后使用用户由登录/自动登录后上报；同一个用户可以对应多台设备，最后登录该设备的用户会覆盖 `device.last_user_id`。
+- 设备最后使用用户由检测硬件成功后上报；登录/自动登录不修改 `device`；同一个用户可以对应多台设备，最后检测该设备的用户会覆盖 `device.last_user_id`。
 
 ---
 

@@ -7,13 +7,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using YF_Manager;
 using YFrame.Model;
+using YFrame.Service.Auth;
+using YFrame.Service.Device;
 using YFrame.Service.Telemetry;
 
 namespace YFrame.Service.Hardware;
 
 /// <summary>
 /// 将硬件扫描结果上报到 YServer 的硬件上传接口。
-/// 当前接口不需要鉴权，客户端只读取 Config/config.conf 中的服务器地址；
+/// 硬件上传接口本身不需要鉴权；上传成功后如果当前已登录，再调用设备使用记录接口写入 last_user_id。
 /// 上传失败只记录日志，不抛给硬件页面，避免影响本地扫描结果。
 /// </summary>
 public static class HardwareReportService
@@ -118,6 +120,15 @@ public static class HardwareReportService
             else
             {
                 activity?.SetTag("hardware.success", true);
+
+                // 硬件检测成功上报后才绑定最后使用用户；未登录时只保留硬件信息，不改 device.last_user_id。
+                AuthSession? session = AuthSession.Current;
+                if (session is not null)
+                {
+                    await DeviceUsageService
+                        .RecordAsync(session.Token, deviceName, cancellationToken)
+                        .ConfigureAwait(false);
+                }
             }
         }
         catch (Exception ex)
