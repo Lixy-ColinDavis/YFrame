@@ -537,7 +537,7 @@
     <sys:String x:Key="key_LoginUsername">Username</sys:String>
     <sys:String x:Key="key_LoginPassword">Password</sys:String>
     <sys:String x:Key="key_LoginButton">Sign In</sys:String>
-    <sys:String x:Key="key_LoginCancel">Exit</sys:String>
+    <sys:String x:Key="key_LoginCancel">Cancel</sys:String>
     <sys:String x:Key="key_LoginAutoLogin">Remember me and save token</sys:String>
     <sys:String x:Key="key_LoginLoggingIn">Signing in...</sys:String>
     <sys:String x:Key="key_LoginUsernameRequired">Please enter your username.</sys:String>
@@ -549,6 +549,8 @@
     <sys:String x:Key="key_Logout">Sign Out</sys:String>
     <sys:String x:Key="key_LogoutConfirm">Sign out of the current account?</sys:String>
     <sys:String x:Key="key_LogoutDone">You have been signed out. You are now offline.</sys:String>
+    <sys:String x:Key="key_DialogOk">OK</sys:String>
+    <sys:String x:Key="key_DialogCancel">Cancel</sys:String>
 
     <!--Workflow sync-->
     <sys:String x:Key="key_UploadWorkflow">Upload Workflow</sys:String>

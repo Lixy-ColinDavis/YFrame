@@ -385,6 +385,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 应用默认离线启动：`App.OnStartup` 直接创建并显示主窗口，不弹出登录窗口，也不等待登录；
 - 菜单栏最右侧是登录入口：离线显示“登录”，已登录显示 `👤 用户名`；点击离线入口才打开 `View/LoginWindow.xaml`，点击已登录用户名执行退出登录；
 - 登录窗口不显示服务器地址，只显示用户名、密码、自动登录复选框和错误提示；
+- 登录窗口为自定义无边框圆角卡片（主题画刷、独立阴影层、居中于主窗口）；退出登录确认和成功提示使用 `View/ThemedDialogWindow.xaml`，不使用原生 `MessageBox`；
 - 启动后在后台读取 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），有 Token 时调用 `GET /api/v1/auth/me` 静默校验；成功后更新会话和右上角状态，失败或网络异常保持离线且不弹窗；
 - 登录窗口通过 `Service/Auth/AuthApiService.cs` 调用 `POST /api/v1/auth/login`，成功后按“自动登录”复选框保存或清理 Token；
 - 登录接口失败统一提示，客户端不记录密码；Token 只在内存、DPAPI 文件和 Authorization 请求头中使用；
@@ -612,7 +613,8 @@ YFrame/
 │   ├── Service/Hardware/         # YServer 硬件上传
 │   ├── Service/CloudBase/        # 旧 CloudBase 兼容入口（已 Obsolete）
 │   ├── Service/Security/         # DPAPI / 引导迁移
-│   ├── View/LoginWindow.xaml     # 启动登录窗口
+│   ├── View/LoginWindow.xaml     # 登录窗口（自定义主题窗口）
+│   ├── View/ThemedDialogWindow.xaml # 主题化确认/提示弹窗
 │   ├── Service/Abstractions/     # UI 服务接口
 │   ├── ViewModel/                # ShellLayout / PluginList / StatusBar / ToolboxHost
 │   ├── View/UC/Workflow/         # GraphRenderer / InteractionController

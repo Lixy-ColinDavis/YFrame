@@ -537,7 +537,7 @@
     <sys:String x:Key="key_LoginUsername">用户名</sys:String>
     <sys:String x:Key="key_LoginPassword">密码</sys:String>
     <sys:String x:Key="key_LoginButton">登录</sys:String>
-    <sys:String x:Key="key_LoginCancel">退出</sys:String>
+    <sys:String x:Key="key_LoginCancel">取消</sys:String>
     <sys:String x:Key="key_LoginAutoLogin">自动登录并保存 Token</sys:String>
     <sys:String x:Key="key_LoginLoggingIn">正在登录...</sys:String>
     <sys:String x:Key="key_LoginUsernameRequired">请输入用户名。</sys:String>
@@ -549,6 +549,8 @@
     <sys:String x:Key="key_Logout">退出登录</sys:String>
     <sys:String x:Key="key_LogoutConfirm">确定退出当前账号吗？</sys:String>
     <sys:String x:Key="key_LogoutDone">已退出登录，当前为离线状态。</sys:String>
+    <sys:String x:Key="key_DialogOk">确定</sys:String>
+    <sys:String x:Key="key_DialogCancel">取消</sys:String>
 
     <!--工作流同步-->
     <sys:String x:Key="key_UploadWorkflow">上传工作流</sys:String>

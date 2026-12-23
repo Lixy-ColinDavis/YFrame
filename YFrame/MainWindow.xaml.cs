@@ -465,11 +465,11 @@ namespace YFrame
         /// </summary>
         private async Task LogoutAsync()
         {
-            if (MessageBox.Show(
+            if (!ThemedDialogWindow.ShowConfirm(
+                    this,
+                    R("key_Logout"),
                     R("key_LogoutConfirm"),
-                    "YFrame",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    R("key_Logout")))
             {
                 return;
             }
@@ -484,11 +484,10 @@ namespace YFrame
             AuthSession.Current = null;
             ApplyAuthSession(null);
 
-            MessageBox.Show(
-                R("key_LogoutDone"),
-                "YFrame",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            ThemedDialogWindow.ShowInfo(
+                this,
+                R("key_Logout"),
+                R("key_LogoutDone"));
         }
 
         /// <summary>
