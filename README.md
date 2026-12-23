@@ -629,19 +629,17 @@ YFrame 默认离线启动，不强制登录：
 
 ### 6.3 数据云存储（YServer）
 ![173464c6d7100295339705b8a37c075d.png](https://raw.gitcode.com/user-images/assets/7353928/be2df9a1-bf8e-443c-a42f-058b939911fb/173464c6d7100295339705b8a37c075d.png '173464c6d7100295339705b8a37c075d.png')
-
-硬件扫描完成后，客户端后台调用 YServer 的 `POST /api/v1/hardware/upload`。
+出于性价比问题，由腾讯云PostgreSQL 切换到 Neon，并自建后台服务YServer。
 
 设计核心：
 
 - 客户端只持有服务器地址，不持有数据库连接串，也不直接访问数据库；
+- YServer 采用 .NET 8 ASP.NET Core Minimal API，通过 REST/JSON 接口和 Npgsql 访问 Neon PostgreSQL 云数据库，形成“WPF 客户端 → ASP.NET Core 服务端 → Neon PostgreSQL 云数据库”的三层技术路线。
 - YServer 只允许上传：不提供查询、删除、按 id 更新等管理接口；
-- YServer 在事务中先按 `device_name` 查询：存在则更新，不存在则插入，并使用 `pg_advisory_xact_lock` 串行化同一设备的并发上传；
-- 请求字段为 `deviceName`、`cpu`、`gpu`、`memory`、`disk`，其中 `deviceName` 必填；
-- YServer 默认写入 Neon `yframe.device` 表；连接串和表名在 YServer 的 `appsettings.json` 中配置；
-- 能访问服务器地址的调用方都可以按设备名写入或覆盖记录；如需限制来源，应在网络层或反向代理层处理。
+- 设备检测硬件后，以设备名执行事务级 upsert（存在则更新、不存在则新增），并用 pg_advisory_xact_lock 将同一设备的并发上传串行化
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7353928/be31ed8b-1691-49c5-b8ab-e79d3ccd2cf6/image.png 'image.png')
+![image.png](https://raw.gitcode.com/user-images/assets/7353928/d590e09b-3cca-418f-abbc-c915fa665c1b/image.png 'image.png')
 
 客户端不再需要 API Key；数据库连接串只保存在服务端 YServer 的 `appsettings.json` 中，由服务端保管。
 
