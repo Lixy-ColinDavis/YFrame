@@ -36,7 +36,6 @@ public partial class WorkflowBoard : UserControl
         _interaction.EdgeDeleteRequested += edge => _viewModel?.DeleteEdge(edge);
         _interaction.EdgeCreateRequested += (from, to, fromDir, toDir) =>
             _viewModel?.AddEdge(from, to, fromDir, toDir);
-        _interaction.StepAddAtRequested += (x, y) => _viewModel?.AddStepAt(x, y);
         _interaction.EditorCloseRequested += CloseNodeEditor;
         _interaction.BoardFocusRequested += () => Focus();
 
@@ -185,7 +184,7 @@ public partial class WorkflowBoard : UserControl
     private void WorkflowBoard_PreviewKeyDown(object sender, KeyEventArgs e)
         => _interaction.HandlePreviewKeyDown(e);
 
-    /// <summary>画布鼠标按下转发：双击空白新增步骤，单击空白开始平移。</summary>
+    /// <summary>画布鼠标按下转发：单击空白开始平移。</summary>
     /// <param name="sender">画布根元素</param>
     /// <param name="e">鼠标按键事件</param>
     private void BoardRoot_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

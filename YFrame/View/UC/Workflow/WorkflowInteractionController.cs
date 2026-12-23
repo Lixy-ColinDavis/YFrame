@@ -114,9 +114,6 @@ public sealed class WorkflowInteractionController
     /// <summary>请求创建连线；参数依次为起点节点、终点节点、起点端口方向、终点端口方向。</summary>
     public event Action<WorkflowNode, WorkflowNode, string, string>? EdgeCreateRequested;
 
-    /// <summary>请求在画布坐标处新增步骤；参数依次为世界坐标 X、Y。</summary>
-    public event Action<double, double>? StepAddAtRequested;
-
     /// <summary>请求关闭编辑浮层（Esc 或外部触发）。</summary>
     public event Action? EditorCloseRequested;
 
@@ -129,20 +126,12 @@ public sealed class WorkflowInteractionController
     /// <summary>是否处于节点拖动过程（含按下未移动阶段）；重绘据此跳过，避免销毁正在拖动的控件。</summary>
     public bool IsNodeDragActive => _dragNode != null;
 
-    /// <summary>处理画布根元素的鼠标按下：双击空白新增步骤，否则开始平移。</summary>
+    /// <summary>处理画布根元素的鼠标按下：单击空白开始平移，不再通过双击空白新增步骤。</summary>
     /// <param name="e">画布根元素收到的鼠标按键事件</param>
     public void HandleBoardMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)
             return;
-
-        if (e.ClickCount == 2)
-        {
-            Point point = e.GetPosition(_nodeCanvas);
-            StepAddAtRequested?.Invoke(point.X, point.Y);
-            e.Handled = true;
-            return;
-        }
 
         // 单击空白进入平移状态，并捕获鼠标，保证拖出画布后仍能收到移动与松开事件
         _panning = true;
