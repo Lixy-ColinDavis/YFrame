@@ -14,6 +14,7 @@ using YF_Manager;
 using YFrame.Service;
 using YFrame.Service.Abstractions;
 using YFrame.Service.Auth;
+using YFrame.Service.Device;
 using YFrame.Service.Security;
 using YFrame.Service.Telemetry;
 using YFrame.View;
@@ -170,8 +171,10 @@ namespace YFrame
 
                 mainWindow.ApplyAuthSession(session);
 
-                // 自动登录成功后下载该用户的云端工作流并替换本地。
-                await mainWindow.SyncWorkflowFromServerAsync(session);
+                // 自动登录成功后并行记录设备最后使用用户和下载云端工作流。
+                await Task.WhenAll(
+                    DeviceUsageService.RecordAsync(session.Token),
+                    mainWindow.SyncWorkflowFromServerAsync(session));
             }
             catch (Exception ex)
             {

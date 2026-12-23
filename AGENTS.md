@@ -266,6 +266,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
 | `AuthApiService` | 调用 YServer 登录、当前会话校验和退出登录接口 |
 | `AuthTokenStore` | 用 DPAPI 将自动登录 Token 保存到 `%LocalAppData%\YFrame\auth.dat` |
+| `DeviceUsageService` | 登录/自动登录后上报本机设备名，服务端记录 `device.last_user_id` |
 | `WorkflowApiService` | 使用当前登录 Token 上传/下载用户工作流 |
 | `HardwareReportService` | 硬件结果上报到 YServer，服务端按 `device_name` upsert |
 | `HardwareInfoService` | WMI/注册表/PCIe/多显示器/音频信息，并写入硬件摘要 Span |
@@ -388,6 +389,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 登录窗口为自定义无边框圆角卡片（主题画刷、独立阴影层、居中于主窗口）；退出登录确认和成功提示使用 `View/ThemedDialogWindow.xaml`，不使用原生 `MessageBox`；
 - 启动后在后台读取 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），有 Token 时调用 `GET /api/v1/auth/me` 静默校验；成功后更新会话和右上角状态，失败或网络异常保持离线且不弹窗；
 - 登录窗口通过 `Service/Auth/AuthApiService.cs` 调用 `POST /api/v1/auth/login`，成功后按“自动登录”复选框保存或清理 Token；
+- 手动登录和后台自动登录成功后，都会调用 `DeviceUsageService.RecordAsync` 上报本机设备名；服务端从 Token 解析用户 id 并更新 `device.last_user_id`；
 - 登录接口失败统一提示，客户端不记录密码；Token 只在内存、DPAPI 文件和 Authorization 请求头中使用；
 - 服务端 Token 固定在签发后 30 天过期；校验不延长有效期；
 - 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
@@ -405,6 +407,14 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 上传按钮位于“屏幕缩放”工具条最右侧，只有“已登录且当前为工作任务”时显示；离开工作任务或退出登录后完全折叠，不占空间；
 - 点击上传按钮时导出当前完整工作流并调用 `PUT`；每个用户只读写自己的工作流；
 - 当前上传为覆盖式保存，不保留服务端历史版本；服务器没有删除工作流接口。
+
+### 8.5 设备最后使用用户
+
+- 手动登录和自动登录成功后，`MainWindow` / `App` 会并行调用 `DeviceUsageService.RecordAsync`，上报 `Environment.MachineName`；
+- 请求为 `POST /api/v1/device/usage`，携带当前 Bearer Token，请求体只包含 `deviceName`；
+- 服务端根据 Token 得到用户 id，更新 `device.last_user_id`；同一用户可以在多台设备上出现，该字段没有唯一约束；
+- 设备行不存在时服务端会创建仅含设备名和最后用户的记录，后续硬件上传补齐硬件摘要；
+- 上报失败只写日志，不影响登录、自动登录和工作流同步。
 
 ---
 
@@ -610,6 +620,7 @@ YFrame/
 │   ├── Service/*.cs
 │   ├── Service/Telemetry/        # OpenTelemetry / APM
 │   ├── Service/Auth/             # 登录接口客户端、会话与 Token 存储
+│   ├── Service/Device/           # 设备最后使用用户上报
 │   ├── Service/Workflow/         # 用户工作流上传/下载
 │   ├── Service/Hardware/         # YServer 硬件上传
 │   ├── Service/CloudBase/        # 旧 CloudBase 兼容入口（已 Obsolete）
@@ -690,7 +701,8 @@ YFrame/
 - YFrame 默认离线可用，不强制登录；右上角菜单栏提供登录入口，点击后才打开登录窗口；
 - 自动登录 Token 保存在 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），服务端 Token 固定 30 天过期，客户端启动后静默调用 `/api/v1/auth/me` 校验；
 - 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在；
-- 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地工作流，服务器无记录时保留本地。
+- 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地工作流，服务器无记录时保留本地；
+- 设备最后使用用户由登录/自动登录后上报；同一个用户可以对应多台设备，最后登录该设备的用户会覆盖 `device.last_user_id`。
 
 ---
 

@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
 using YFrame.Service.Auth;
+using YFrame.Service.Device;
 using YFrame.Service.Workflow;
 using YFrame.ViewModel;
 using YFrame.View;
@@ -391,7 +392,11 @@ namespace YFrame
             {
                 AuthSession.Current = loginWindow.Session;
                 ApplyAuthSession(loginWindow.Session);
-                await SyncWorkflowFromServerAsync(loginWindow.Session);
+
+                // 登录成功后并行记录设备最后使用用户和下载云端工作流。
+                await Task.WhenAll(
+                    DeviceUsageService.RecordAsync(loginWindow.Session.Token),
+                    SyncWorkflowFromServerAsync(loginWindow.Session));
             }
         }
 
