@@ -477,6 +477,8 @@ public sealed class WorkflowBoardViewModel : ViewModelBase
     {
         _saveTimer.Stop();
         _document.ActiveId = SelectedFlow?.Id ?? string.Empty;
+        // 防御性同步：保存和上传始终以界面当前流程集合为准。
+        _document.Flows = Flows;
         WorkflowStorage.Save(_document);
         return WorkflowStorage.Serialize(_document);
     }
@@ -517,6 +519,11 @@ public sealed class WorkflowBoardViewModel : ViewModelBase
             AttachFlow(flow);
             Flows.Add(flow);
         }
+
+        // 关键：替换文档后必须让底层文档重新指向界面绑定的 Flows 集合。
+        // 否则后续新建、删除、排序流程只改 Flows，不会进入 _document，
+        // 本地保存和上传就会漏掉这些流程。
+        _document.Flows = Flows;
 
         _selectedFlow = Flows.FirstOrDefault(flow => flow.Id == _document.ActiveId)
                         ?? Flows.FirstOrDefault();
@@ -656,6 +663,8 @@ public sealed class WorkflowBoardViewModel : ViewModelBase
         try
         {
             _document.ActiveId = SelectedFlow?.Id ?? string.Empty;
+            // 防御性同步：界面流程集合是唯一真源，避免任何替换操作后漏流程。
+            _document.Flows = Flows;
             WorkflowStorage.Save(_document);
             SaveStatus = $"已自动保存 {DateTime.Now:HH:mm:ss}";
         }

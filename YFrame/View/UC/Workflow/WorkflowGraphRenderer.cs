@@ -285,17 +285,23 @@ public sealed class WorkflowGraphRenderer
             Foreground = done
                 ? FindBrush("SubtleTextBrush", Brushes.Gray)
                 : FindBrush("TextBrush", Brushes.White),
+            TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
+
+        // 节点高度固定，备注只展示第一行，避免多行备注把步骤标题挤出可见区域；
+        // 完整备注仍在双击编辑的弹层中保留和编辑。
+        string firstNoteLine = GetFirstVisibleLine(node.Note);
         textPanel.Children.Add(new TextBlock
         {
-            Text = node.Note,
+            Text = firstNoteLine,
             FontSize = 10,
             Foreground = FindBrush("SubtleTextBrush", Brushes.Gray),
+            TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 4, 0, 0),
             // 备注为空时不占位，避免节点内容出现无意义的空白行
-            Visibility = string.IsNullOrWhiteSpace(node.Note) ? Visibility.Collapsed : Visibility.Visible
+            Visibility = firstNoteLine.Length == 0 ? Visibility.Collapsed : Visibility.Visible
         });
         Grid.SetColumn(textPanel, 1);
         grid.Children.Add(textPanel);
@@ -351,6 +357,29 @@ public sealed class WorkflowGraphRenderer
         Canvas.SetTop(border, node.Y);
         _nodeCanvas.Children.Add(border);
         _nodeViews[node.Id] = border;
+    }
+
+    /// <summary>
+    /// 提取备注的第一条可见行，避免多行文本在固定高度节点中挤压步骤标题。
+    /// </summary>
+    /// <param name="text">原始备注文本。</param>
+    /// <returns>第一条非空行；没有可见内容时返回空字符串。</returns>
+    private static string GetFirstVisibleLine(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return string.Empty;
+
+        // 同时兼容 Windows 换行、Unix 换行和 Unicode 行分隔符。
+        string[] lines = text.Split(
+            new[] { "\r\n", "\r", "\n", "\u2028", "\u2029" },
+            StringSplitOptions.None);
+        foreach (string line in lines)
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+                return line.Trim();
+        }
+
+        return string.Empty;
     }
 
     /// <summary>给节点添加四个连接端口。</summary>

@@ -95,6 +95,39 @@ namespace YFrame.Tests.YFrame.ViewModel
         }
 
         /// <summary>
+        /// 云端同步替换文档后新建的流程必须进入导出 JSON 和本地文件，
+        /// 防止界面流程集合与底层文档集合脱节导致上传漏流程。
+        /// </summary>
+        [Fact]
+        public void NewFlow_AfterReplaceWithJson_IsIncludedInExportAndLocalFile()
+        {
+            string? original = File.Exists(WorkflowStorage.FilePath)
+                ? File.ReadAllText(WorkflowStorage.FilePath)
+                : null;
+
+            try
+            {
+                var viewModel = new WorkflowBoardViewModel();
+                viewModel.ReplaceWithJson(CloudWorkflowJson);
+                Assert.Single(viewModel.Flows);
+
+                viewModel.NewFlow();
+                Assert.Equal(2, viewModel.Flows.Count);
+
+                string json = viewModel.ExportJson();
+                WorkflowDocument exported = WorkflowStorage.Deserialize(json);
+
+                Assert.Equal(2, exported.Flows.Count);
+                Assert.Contains(exported.Flows, flow => flow.Name == "流程 2");
+                Assert.Equal(2, WorkflowStorage.Load().Flows.Count);
+            }
+            finally
+            {
+                RestoreWorkflowFile(original);
+            }
+        }
+
+        /// <summary>
         /// 损坏或空流程的云端文档不能覆盖本地工作流。
         /// </summary>
         [Fact]

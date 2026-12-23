@@ -55,7 +55,7 @@ YFrame.sln
 |---|---|---|---|
 | `YFrame` | `YFrame/YFrame.csproj` | WPF App | Shell、主 ViewModel、插件运行时、工具箱、更新检查 |
 | `YF_Manager` | `YF_Manager/YF_Manager.csproj` | Class Library | 插件契约、AOP、配置、Mediator、日志、通用工具 |
-| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 150 个测试 |
+| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 151 个测试 |
 | `YFrame.Installer` | `YFrame.Installer/YFrame.Installer.csproj` | WPF App | 向导式安装器，自包含单文件 |
 | `YFrame.Pack` | `YFrame.Pack/YFrame.Pack.csproj` | WPF App | ZIP 差异、增量包、版本清单 |
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
@@ -400,6 +400,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 服务端表：`public.user_workflow`，按 `(user_id, username)` 每个用户保存一份完整 `WorkflowDocument` JSON；
 - 客户端服务：`YFrame/Service/Workflow/WorkflowApiService.cs`；
 - 登录窗口关闭后、以及启动后台自动登录成功后，调用 `GET` 下载当前用户工作流，使用 `WorkflowBoardViewModel.ReplaceWithJson` 替换本地数据并保存到 `Config/Workflows/workflows.json`；
+- `ReplaceWithJson` 后必须把 `_document.Flows` 重新指向界面绑定的 `Flows` 集合；`SaveNow` 和 `ExportJson` 也做防御性同步，确保云端替换后新建、删除、排序的流程能进入本地文件和上传 JSON；
 - 服务器返回 404（该用户尚无云端工作流）时保留本地数据，不覆盖；
 - 上传按钮位于“屏幕缩放”工具条最右侧，只有“已登录且当前为工作任务”时显示；离开工作任务或退出登录后完全折叠，不占空间；
 - 点击上传按钮时导出当前完整工作流并调用 `PUT`；每个用户只读写自己的工作流；
@@ -704,7 +705,7 @@ dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
 
 ```text
 0 errors
-150 tests passed
+151 tests passed
 ```
 
 如果 WPF 进程占用输出文件：
