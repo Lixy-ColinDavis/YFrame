@@ -165,8 +165,13 @@ namespace YFrame
                 AuthSession.Current = session;
 
                 // 窗口已关闭时不再更新界面，应用本身即将退出。
-                if (mainWindow.IsLoaded)
-                    mainWindow.ApplyAuthSession(session);
+                if (!mainWindow.IsLoaded)
+                    return;
+
+                mainWindow.ApplyAuthSession(session);
+
+                // 自动登录成功后下载该用户的云端工作流并替换本地。
+                await mainWindow.SyncWorkflowFromServerAsync(session);
             }
             catch (Exception ex)
             {

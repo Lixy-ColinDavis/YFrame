@@ -549,4 +549,17 @@
     <sys:String x:Key="key_Logout">退出登录</sys:String>
     <sys:String x:Key="key_LogoutConfirm">确定退出当前账号吗？</sys:String>
     <sys:String x:Key="key_LogoutDone">已退出登录，当前为离线状态。</sys:String>
+
+    <!--工作流同步-->
+    <sys:String x:Key="key_UploadWorkflow">上传工作流</sys:String>
+    <sys:String x:Key="key_UploadWorkflowTooltip">上传当前工作流到服务器</sys:String>
+    <sys:String x:Key="key_WorkflowUploading">正在上传工作流...</sys:String>
+    <sys:String x:Key="key_WorkflowUploadSuccess">工作流已上传到服务器</sys:String>
+    <sys:String x:Key="key_WorkflowUploadFailed">工作流上传失败</sys:String>
+    <sys:String x:Key="key_WorkflowSyncing">正在同步服务器工作流...</sys:String>
+    <sys:String x:Key="key_WorkflowSyncSuccess">已从服务器同步工作流</sys:String>
+    <sys:String x:Key="key_WorkflowSyncFailed">同步服务器工作流失败</sys:String>
+    <sys:String x:Key="key_WorkflowServerEmpty">服务器暂无该用户的工作流，已保留本地数据</sys:String>
+    <sys:String x:Key="key_WorkflowUnauthorized">登录已失效，请重新登录。</sys:String>
+    <sys:String x:Key="key_WorkflowServerError">工作流服务异常，请稍后重试。</sys:String>
 </ResourceDictionary>

@@ -549,4 +549,17 @@
     <sys:String x:Key="key_Logout">Sign Out</sys:String>
     <sys:String x:Key="key_LogoutConfirm">Sign out of the current account?</sys:String>
     <sys:String x:Key="key_LogoutDone">You have been signed out. You are now offline.</sys:String>
+
+    <!--Workflow sync-->
+    <sys:String x:Key="key_UploadWorkflow">Upload Workflow</sys:String>
+    <sys:String x:Key="key_UploadWorkflowTooltip">Upload the current workflow to the server</sys:String>
+    <sys:String x:Key="key_WorkflowUploading">Uploading workflow...</sys:String>
+    <sys:String x:Key="key_WorkflowUploadSuccess">Workflow uploaded to the server</sys:String>
+    <sys:String x:Key="key_WorkflowUploadFailed">Workflow upload failed</sys:String>
+    <sys:String x:Key="key_WorkflowSyncing">Syncing workflow from the server...</sys:String>
+    <sys:String x:Key="key_WorkflowSyncSuccess">Workflow synced from the server</sys:String>
+    <sys:String x:Key="key_WorkflowSyncFailed">Failed to sync workflow from the server</sys:String>
+    <sys:String x:Key="key_WorkflowServerEmpty">No workflow exists on the server; local data kept.</sys:String>
+    <sys:String x:Key="key_WorkflowUnauthorized">Your session has expired. Please sign in again.</sys:String>
+    <sys:String x:Key="key_WorkflowServerError">The workflow service returned an error. Please try again later.</sys:String>
 </ResourceDictionary>

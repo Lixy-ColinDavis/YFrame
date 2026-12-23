@@ -2,7 +2,7 @@
 
 > **用途：** 不重复通读全部代码的情况下，准确理解 YFrame 的架构、插件契约、构建方式、更新链路和当前约束。
 >
-> **最后更新：** 2026-12-22
+> **最后更新：** 2026-12-23
 > **产品版本：** 2.1.0
 
 ---
@@ -55,7 +55,7 @@ YFrame.sln
 |---|---|---|---|
 | `YFrame` | `YFrame/YFrame.csproj` | WPF App | Shell、主 ViewModel、插件运行时、工具箱、更新检查 |
 | `YF_Manager` | `YF_Manager/YF_Manager.csproj` | Class Library | 插件契约、AOP、配置、Mediator、日志、通用工具 |
-| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 145 个测试 |
+| `YFrame.Tests` | `YFrame.Tests/YFrame.Tests.csproj` | xUnit | 150 个测试 |
 | `YFrame.Installer` | `YFrame.Installer/YFrame.Installer.csproj` | WPF App | 向导式安装器，自包含单文件 |
 | `YFrame.Pack` | `YFrame.Pack/YFrame.Pack.csproj` | WPF App | ZIP 差异、增量包、版本清单 |
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
@@ -94,7 +94,7 @@ base.OnStartup
   → 后台读取 %LocalAppData%\YFrame\auth.dat
        ├─ 无 Token/本地已过期：保持离线
        ├─ 有 Token：调用 YServer GET /api/v1/auth/me 校验
-       │    ├─ 有效：更新 AuthSession 和主窗口右上角登录状态
+       │    ├─ 有效：更新 AuthSession 和主窗口右上角登录状态，并下载该用户工作流替换本地
        │    └─ 401：清理本地 Token，保持离线
        └─ 网络异常：保留 Token，保持离线，不弹登录窗口
 ```
@@ -266,6 +266,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `TelemetryService` | OpenTelemetry APM：启动/硬件/上传 Span、Error 分类 Span、OTLP |
 | `AuthApiService` | 调用 YServer 登录、当前会话校验和退出登录接口 |
 | `AuthTokenStore` | 用 DPAPI 将自动登录 Token 保存到 `%LocalAppData%\YFrame\auth.dat` |
+| `WorkflowApiService` | 使用当前登录 Token 上传/下载用户工作流 |
 | `HardwareReportService` | 硬件结果上报到 YServer，服务端按 `device_name` upsert |
 | `HardwareInfoService` | WMI/注册表/PCIe/多显示器/音频信息，并写入硬件摘要 Span |
 | `AudioTestService` | `winmm.dll` 播放/录音、电平 |
@@ -391,6 +392,17 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
 - 登录与硬件上报共用 `Config.HardwareServerUrl` 配置；
 - 登录请求必须走 HTTPS，当前 `http://123.57.246.122` 仅适合内网/测试环境。
+
+### 8.4 工作流同步
+
+- 服务端接口：`GET /api/v1/workflow`、`PUT /api/v1/workflow`，均要求 `Authorization: Bearer`；
+- 服务端表：`public.user_workflow`，按 `(user_id, username)` 每个用户保存一份完整 `WorkflowDocument` JSON；
+- 客户端服务：`YFrame/Service/Workflow/WorkflowApiService.cs`；
+- 登录窗口关闭后、以及启动后台自动登录成功后，调用 `GET` 下载当前用户工作流，使用 `WorkflowBoardViewModel.ReplaceWithJson` 替换本地数据并保存到 `Config/Workflows/workflows.json`；
+- 服务器返回 404（该用户尚无云端工作流）时保留本地数据，不覆盖；
+- 上传按钮位于“屏幕缩放”工具条最右侧，只有“已登录且当前为工作任务”时显示；离开工作任务或退出登录后完全折叠，不占空间；
+- 点击上传按钮时导出当前完整工作流并调用 `PUT`；每个用户只读写自己的工作流；
+- 当前上传为覆盖式保存，不保留服务端历史版本；服务器没有删除工作流接口。
 
 ---
 
@@ -596,6 +608,7 @@ YFrame/
 │   ├── Service/*.cs
 │   ├── Service/Telemetry/        # OpenTelemetry / APM
 │   ├── Service/Auth/             # 登录接口客户端、会话与 Token 存储
+│   ├── Service/Workflow/         # 用户工作流上传/下载
 │   ├── Service/Hardware/         # YServer 硬件上传
 │   ├── Service/CloudBase/        # 旧 CloudBase 兼容入口（已 Obsolete）
 │   ├── Service/Security/         # DPAPI / 引导迁移
@@ -673,7 +686,8 @@ YFrame/
 - YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端 `appsettings.json`，客户端不持有数据库凭据；
 - YFrame 默认离线可用，不强制登录；右上角菜单栏提供登录入口，点击后才打开登录窗口；
 - 自动登录 Token 保存在 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），服务端 Token 固定 30 天过期，客户端启动后静默调用 `/api/v1/auth/me` 校验；
-- 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在。
+- 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在；
+- 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地工作流，服务器无记录时保留本地。
 
 ---
 
@@ -688,7 +702,7 @@ dotnet test YFrame.Tests/YFrame.Tests.csproj -c Debug
 
 ```text
 0 errors
-145 tests passed
+150 tests passed
 ```
 
 如果 WPF 进程占用输出文件：

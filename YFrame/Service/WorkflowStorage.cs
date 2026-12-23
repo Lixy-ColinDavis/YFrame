@@ -65,6 +65,38 @@ public static class WorkflowStorage
         File.Move(temporaryPath, FilePath, overwrite: true);
     }
 
+    /// <summary>
+    /// 将工作流文档序列化为 JSON 文本，用于上传到 YServer。
+    /// </summary>
+    /// <param name="document">工作流文档。</param>
+    /// <returns>与本地 workflows.json 相同结构的 JSON 文本。</returns>
+    public static string Serialize(WorkflowDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return JsonSerializer.Serialize(document, JsonOptions);
+    }
+
+    /// <summary>
+    /// 从 YServer 返回的 JSON 反序列化工作流文档，并补齐旧数据缺少的字段。
+    /// </summary>
+    /// <param name="json">工作流 JSON 文本。</param>
+    /// <returns>规范化后的工作流文档。</returns>
+    /// <exception cref="ArgumentException">JSON 为空时抛出。</exception>
+    /// <exception cref="JsonException">JSON 结构无法解析时抛出。</exception>
+    public static WorkflowDocument Deserialize(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            throw new ArgumentException("工作流 JSON 不能为空。", nameof(json));
+        }
+
+        WorkflowDocument document = JsonSerializer
+            .Deserialize<WorkflowDocument>(json, JsonOptions)
+            ?? new WorkflowDocument();
+        Normalize(document);
+        return document;
+    }
+
     /// <summary>补齐旧数据和空节点，避免绑定空引用。</summary>
     private static void Normalize(WorkflowDocument document)
     {

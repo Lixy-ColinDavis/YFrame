@@ -469,6 +469,66 @@ public sealed class WorkflowBoardViewModel : ViewModelBase
         SaveNow();
     }
 
+    /// <summary>
+    /// 导出当前完整工作流文档供上传使用，并先落盘到本地 workflows.json。
+    /// </summary>
+    /// <returns>完整 WorkflowDocument 的 JSON 文本。</returns>
+    public string ExportJson()
+    {
+        _saveTimer.Stop();
+        _document.ActiveId = SelectedFlow?.Id ?? string.Empty;
+        WorkflowStorage.Save(_document);
+        return WorkflowStorage.Serialize(_document);
+    }
+
+    /// <summary>
+    /// 用服务器返回的工作流文档替换当前本地文档，并刷新画布和自动保存。
+    /// 服务器文档无有效流程时保留本地数据，避免空数据覆盖本地工作流。
+    /// </summary>
+    /// <param name="json">服务器返回的 WorkflowDocument JSON。</param>
+    /// <returns>替换成功返回 true；JSON 无效或没有流程时返回 false。</returns>
+    public bool ReplaceWithJson(string json)
+    {
+        WorkflowDocument replacement;
+        try
+        {
+            replacement = WorkflowStorage.Deserialize(json);
+        }
+        catch (Exception)
+        {
+            // 服务器数据损坏时不覆盖本地工作流。
+            return false;
+        }
+
+        if (replacement.Flows.Count == 0)
+            return false;
+
+        _saveTimer.Stop();
+
+        // 先取消旧流程的事件订阅，再替换绑定中的 ObservableCollection，
+        // 避免旧流程继续触发保存或刷新事件。
+        foreach (WorkflowDefinition flow in Flows)
+            DetachFlow(flow);
+        Flows.Clear();
+
+        _document = replacement;
+        foreach (WorkflowDefinition flow in _document.Flows)
+        {
+            AttachFlow(flow);
+            Flows.Add(flow);
+        }
+
+        _selectedFlow = Flows.FirstOrDefault(flow => flow.Id == _document.ActiveId)
+                        ?? Flows.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedFlow));
+        OnPropertyChanged(nameof(ProgressText));
+        OnPropertyChanged(nameof(ProgressPercent));
+        GraphChanged?.Invoke();
+        FitRequested?.Invoke();
+        SaveNow();
+        return true;
+    }
+
     /// <summary>订阅流程及节点/连线变化。</summary>
     private void AttachFlow(WorkflowDefinition flow)
     {

@@ -359,8 +359,12 @@
                             Background="Transparent"
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1">
-                        <Grid Margin="14,0">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Grid Margin="14,0,10,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Command="{Binding ToggleHotkeyCommand}"
                                         Padding="12,5" ToolTip="{DynamicResource key_HotkeyTooltip}">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -402,6 +406,16 @@
                                            Foreground="{DynamicResource SubtleTextBrush}"
                                            VerticalAlignment="Center" Margin="5,0,0,0"/>
                             </StackPanel>
+                            <!-- 登录后显示；只有当前界面为工作任务时才启用，上传当前完整工作流 -->
+                            <Button x:Name="UploadWorkflowButton"
+                                    Grid.Column="1"
+                                    Content="{DynamicResource key_UploadWorkflow}"
+                                    Click="UploadWorkflowButton_Click"
+                                    IsEnabled="{Binding Shell.IsWorkflowActive}"
+                                    Padding="12,5"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed"
+                                    ToolTip="{DynamicResource key_UploadWorkflowTooltip}"/>
                         </Grid>
                     </Border>
 
