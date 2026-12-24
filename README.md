@@ -627,10 +627,12 @@ YFrame 默认离线启动，不强制登录：
 
 当前没有自定义 Metric、CPU/内存指标曲线和 CLS 式日志检索，因此 APM 的定位是“链路与错误可观测”，不是完整日志仓库。
 
-### 6.3 数据云存储（YServer）
+### 6.3 自建后端（YServer）与 云数据库PostgreSQL
 ![173464c6d7100295339705b8a37c075d.png](https://raw.gitcode.com/user-images/assets/7353928/be2df9a1-bf8e-443c-a42f-058b939911fb/173464c6d7100295339705b8a37c075d.png '173464c6d7100295339705b8a37c075d.png')
+
 出于性价比问题，由腾讯云PostgreSQL 切换到 Neon，并自建后台服务YServer。
 
+![image.png](https://raw.gitcode.com/user-images/assets/7353928/baca4d43-7283-4e2a-b6ac-308aab0962ca/image.png 'image.png')
 设计核心：
 
 - 客户端只持有服务器地址，不持有数据库连接串，也不直接访问数据库；
