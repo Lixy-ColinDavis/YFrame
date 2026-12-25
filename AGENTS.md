@@ -2,8 +2,8 @@
 
 > **用途：** 不重复通读全部代码的情况下，准确理解 YFrame 的架构、插件契约、构建方式、更新链路和当前约束。
 >
-> **最后更新：** 2026-12-23
-> **产品版本：** 2.1.0
+> **最后更新：** 2026-12-24
+> **产品版本：** 2.2.1
 
 ---
 
@@ -29,7 +29,8 @@ YFrame 是 **Windows 桌面开发者工具平台**：
 - 反射加载外部插件；
 - 插件零编译依赖主程序；
 - 自带工具箱、日志、性能监控、主题、双语、热键、托盘；
-- 具备 Pack 增量/全量包、Update 自动更新、Installer 安装器完整链路。
+- 具备 Pack 增量/全量包、Update 自动更新、Installer 安装器完整链路；
+- 配套自建后端 YServer，提供登录会话、硬件档案、设备最后使用用户、用户工作流和管理员控制台。
 
 **路径：**
 
@@ -61,7 +62,7 @@ YFrame.sln
 | `YFrame.Sign` | `YFrame.Sign/YFrame.Sign.csproj` | WPF App | 清单签名、临时密钥、路径配置 |
 | `YFrame.update` | `YFrame.update/YFrame.update.csproj` | WPF App | 自动下载、校验、备份、替换、重启 |
 
-**解决方案不含 10 个插件**；插件位于 `<plugins-root>\YF_*`，单独构建。
+**解决方案不含 10 个插件**；插件位于 `<plugins-root>\YF_*`，单独构建。配套后端 YServer 也是独立解决方案，位于 `..\YServer\YServer.sln`。
 
 ---
 
@@ -378,6 +379,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - YServer 的硬件上传接口不提供查询、删除、按 id 更新等管理接口；
 - YServer 在服务端按 `device_name` 查询：存在则更新，不存在则插入；事务内使用 `pg_advisory_xact_lock` 串行化同一设备的并发上传；
 - 默认目标为 `YF_NeonTest` 使用的 Neon `yframe` 数据库 `device` 表；连接串和表名在 YServer 的 `appsettings.json` 中配置；
+- YServer 还提供管理员只读控制台：根路径 `/` 欢迎页、`/console/` 统计控制台，仅 `admin` 角色可访问；YFrame 不嵌入该控制台；
 - 客户端不持有数据库连接串，也不直接访问数据库；
 - 当前接口按需求不做鉴权，能访问服务器地址的调用方都可以按设备名写入或覆盖记录；生产环境如需限制来源，应在网络、防火墙或反向代理层处理。
 
@@ -393,7 +395,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 登录接口失败统一提示，客户端不记录密码；Token 只在内存、DPAPI 文件和 Authorization 请求头中使用；
 - 服务端 Token 固定在签发后 30 天过期；校验不延长有效期；
 - 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
-- 登录与硬件上报共用 `Config.HardwareServerUrl` 配置；
+- 登录、工作流、设备使用上报和硬件上报共用 `Config.HardwareServerUrl` 配置；
 - 登录请求必须走 HTTPS，当前 `http://123.57.246.122` 仅适合内网/测试环境。
 
 ### 8.4 工作流同步
@@ -550,7 +552,7 @@ dotnet publish YFrame.Installer/YFrame.Installer.csproj -c Release -p:PublishPro
 | `ApmEnabled` | 是否启用 APM OpenTelemetry，默认 `true` |
 | `ApmServiceName` | APM 服务名，默认 `YFrame` |
 | `ApmEnvironment` | APM 环境，默认 `uat` |
-| `HardwareServerUrl` | YServer 基础地址（登录与硬件上报共用），默认 `http://123.57.246.122` |
+| `HardwareServerUrl` | YServer 基础地址（登录、工作流、设备使用和硬件上报共用），默认 `http://123.57.246.122` |
 
 ---
 
@@ -593,17 +595,17 @@ dotnet build YFrame.Sign/YFrame.Sign.csproj -c Release
 `Version.props`：
 
 ```xml
-<Version>2.1.0</Version>
+<Version>2.2.1</Version>
 <BuildDay>当前日期距 2000-01-01 的天数</BuildDay>
 <AssemblyVersion>$(Version).$(BuildDay)</AssemblyVersion>
 <FileVersion>$(Version).$(BuildDay)</FileVersion>
 <InformationalVersion>$(Version)</InformationalVersion>
 ```
 
-- 标题栏：`v2.1`（AssemblyVersion 前两位）；
-- 关于窗口：`2.1.0.<day>` 形式；
-- 文件版本：`2.1.0.<day>`；
-- 产品版本：`2.1.0`；
+- 标题栏：`v2.2`（AssemblyVersion 前两位）；
+- 关于窗口：`2.2.1.<day>` 形式；
+- 文件版本：`2.2.1.<day>`；
+- 产品版本：`2.2.1`；
 - `Version` 保持三段数字，不要写第四段，否则程序集版本会变五段；
 - 只在 `YFrame`、`YF_Manager`、`YFrame.Tests`、`YFrame.Installer` 导入；
 - 插件不导入。
@@ -698,11 +700,12 @@ YFrame/
 - `.sln` 的 CI 只构建核心 + 测试，不构建 Pack/update/插件；
 - APM 目前只有 Trace/Error Span，没有 CPU/内存 Metric，也没有 CLS 式日志检索；
 - 硬件上报按当前需求不鉴权，客户端只需要 `HardwareServerUrl`；任意能访问该地址的调用方都可以按设备名写入或覆盖数据，生产环境应在网络层或反向代理层限制来源；
-- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端 `appsettings.json`，客户端不持有数据库凭据；
+- YServer 默认连接 Neon `yframe` 数据库，涉及 `device`、`user`、`user_token` 和 `user_workflow` 表；连接串只保存在服务端 `appsettings.json`，客户端不持有数据库凭据；
 - YFrame 默认离线可用，不强制登录；右上角菜单栏提供登录入口，点击后才打开登录窗口；
 - 自动登录 Token 保存在 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），服务端 Token 固定 30 天过期，客户端启动后静默调用 `/api/v1/auth/me` 校验；
 - 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在；
 - 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地工作流，服务器无记录时保留本地；
+- YServer 管理员控制台只提供当前设备快照的聚合统计，暂无历史趋势图和硬件变更记录；控制台不自动轮询，只保留手动刷新；
 - 设备最后使用用户由检测硬件成功后上报；登录/自动登录不修改 `device`；同一个用户可以对应多台设备，最后检测该设备的用户会覆盖 `device.last_user_id`。
 
 ---

@@ -1,9 +1,11 @@
 # YFrame
 
-> **YFrame** 是一个基于 **.NET 8 + WPF** 的模块化 Windows 桌面工具平台，由插件框架、系统工具箱、工作任务画布、增量发布工具链和 COS 上传工具组成。
+> **YFrame** 是一个基于 **.NET 8 + WPF** 的模块化 Windows 桌面工具平台，由插件框架、系统工具箱、工作任务画布、增量发布工具链和 COS 上传工具组成；并配套自建后端 **YServer**，共同提供“桌面端 + 云端服务”的完整协作能力。
 
 
 YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架负责插件加载、主题、日志、热键、性能监控、工作任务和工具箱；插件以独立 DLL 交付；`YFrame.Pack` 与 `YFrame.update` 负责版本差异打包和自动更新；`YFrame.Sign` 与 `YFrame.upload.cos` 负责清单签名与腾讯云对象存储（COS）上传。
+
+配套的 **YServer** 基于 .NET 8 ASP.NET Core Minimal API 和 Neon PostgreSQL，通过 REST/JSON 为 YFrame 提供登录会话、设备硬件档案、设备最后使用用户、用户工作流和管理员控制台。YFrame 保持离线优先，只持有 YServer 服务器地址，不直接连接数据库。
 
 **项目历史**：始于 **2025-08-18**（首次提交 `aef1b24`），主分支**main**
 仓库为完整历史；如为浅克隆，请执行 `git fetch --unshallow --tags` 后再看 `git log`。
@@ -12,7 +14,8 @@ YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架
   <img alt=".NET" src="https://img.shields.io/badge/.NET-8.0-512BD4">
   <img alt="WPF" src="https://img.shields.io/badge/UI-WPF-0C54C2">
   <img alt="Plugins" src="https://img.shields.io/badge/plugins-10-4F46E5">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-135-059669">
+  <img alt="Backend" src="https://img.shields.io/badge/backend-YServer-0F766E">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-151-059669">
   <img alt="Themes" src="https://img.shields.io/badge/themes-4-7C3AED">
 </p>
 
@@ -25,7 +28,7 @@ YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架
 3. [技术架构](#3-技术架构)
 4. [核心设计](#4-核心设计)
 5. [插件生态](#5-插件生态)
-6. [硬件检查、腾讯云应用性能监控(APM)、设备硬件信息上报（自建服务YServer）](#6-硬件检查与硬件信息上报)
+6. [硬件检查、腾讯云应用性能监控(APM) 与自建后端 YServer](#hardware-check-apm-yserver)
 7. [发布、腾讯云对象存储(COS) 上传与自动更新](#7-上传与自动更新)
 8. [工程化与版本治理](#8-工程化与版本治理)
 9. [快速开始](#9-快速开始)
@@ -38,12 +41,14 @@ YFrame 将常用开发者工具统一到一个可扩展的 Shell 中：主框架
 
 ## 1. 项目概览
 
-YFrame 工具集，个人项目展示
+YFrame + YServer 工具平台，个人项目展示。
 
 - 新工具可以只写一个独立插件 DLL，不需要改主框架；
 - 插件与主框架没有编译时依赖，通过 `YF_Manager` 契约通信；
 - 新版本以增量 ZIP 形式发布，客户端自动完成下载、校验、备份、替换与重启；
-- 主框架、插件、安装器、Pack、Update 都有明确职责边界。
+- 主框架、插件、安装器、Pack、Update 都有明确职责边界；
+- 配套自建后端 YServer，承载登录会话、设备硬件档案、设备最后使用用户、用户工作流和管理员控制台；
+- YFrame 默认离线，YServer 不可达时不影响本地工具、插件和工作流使用。
 
 **关键数字：**
 
@@ -51,11 +56,12 @@ YFrame 工具集，个人项目展示
 |---|---|
 | 目标框架 | `.NET 8.0-windows` |
 | 解决方案项目 | 8 个 |
+| 配套后端 | YServer（独立解决方案，.NET 8 ASP.NET Core Minimal API + Neon PostgreSQL） |
 | 插件 | 10 个 |
 | 主题 | 4 套 |
 | 语言 | 中文 / English |
-| 单元测试 | 135 个 |
-| 当前版本 | 2.1.6 |
+| 单元测试 | 151 个 |
+| 当前版本 | 2.2.1 |
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
@@ -86,6 +92,27 @@ YFrame 工具集，个人项目展示
    COS 上传 / 插件打包                单文件安装器
 ```
 
+YFrame 与 YServer 的协作方向：
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│                    YFrame（WPF 桌面端）                       │
+│       离线优先 · 本地工作流 · 插件体系 · 主题与工具箱          │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ REST/JSON（按需访问）
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                    YServer（自建后端）                        │
+│   登录会话 · 硬件档案 · 设备最后用户 · 用户工作流 · 控制台      │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ Npgsql
+                               ▼
+                    ┌────────────────────┐
+                    │ Neon PostgreSQL    │
+                    │ 云端数据持久化      │
+                    └────────────────────┘
+```
+
 ---
 
 ## 2. 功能矩阵
@@ -99,7 +126,8 @@ YFrame 工具集，个人项目展示
 - **工作任务**：多流程看板、步骤节点、连线、自动布局、完成进度、自动保存；
 - **日志系统**：AOP 自动记录、分类 HTML 日志、UI 实时回显；
 - **APM 可观测性**：OpenTelemetry Trace、硬件扫描标签、Error.<类型> Span、OTLP 上报；
-- **YServer 上报**：硬件扫描结果通过免鉴权后端按 `device_name` upsert；
+- **YServer 云端协作**：登录会话、设备硬件档案、设备最后使用用户和用户工作流由自建 YServer 托管；客户端默认离线，登录和同步按需触发；
+- **管理员控制台**：YServer 提供 `/` 欢迎页与 `/console/` 只读统计控制台，展示设备概览、CPU/GPU/内存/硬盘分布和最近上报设备；
 - **性能监视器**：CPU / 内存采样、自绘 Sparkline；
 - **主题与语言**：运行时切换，无需重启；
 - **全局热键**：`Ctrl+Y`，按当前插件路由；
@@ -148,7 +176,9 @@ YFrame 工具集，个人项目展示
 | 配置 | `Config/config.conf` 键值配置 + `System.Text.Json` |
 | 密钥 | Windows DPAPI `CurrentUser` + 安装/更新引导文件 |
 | 可观测性 | OpenTelemetry Trace/Logs + OTLP → 腾讯云 APM |
-| 硬件上报 | YServer（`POST /api/v1/hardware/upload`，免鉴权） |
+| 云端协作 | YServer：REST/JSON；登录、工作流、设备使用上报均使用 Bearer Token；硬件上传免鉴权 |
+| 数据存储 | Neon PostgreSQL（连接串仅保存在 YServer 端） |
+| 管理控制台 | 静态 HTML/CSS/JS + ECharts 5.6.0，仅 `admin` 角色可访问 |
 | COS | `Tencent.QCloud.Cos.Sdk` 简单上传 |
 | 系统能力 | WMI、Win32 P/Invoke（user32 / winmm / cfgmgr32 / gdi32） |
 | 截图 | `YF_ScreenCaptureCore`：GDI BitBlt，输出 BGRA 原始像素 |
@@ -174,6 +204,8 @@ YFrame 工具集，个人项目展示
 | `YFrame.upload.cos` | WPF Application | 腾讯云对象存储（COS）、更新文件上传、插件打包与上传 |
 
 10 个插件位于上层目录 `..\YF_*`，独立编译并输出到主框架的 `plugins/` 下，不属于 `YFrame.sln`。
+
+配套后端 **YServer** 是独立解决方案：`..\YServer\YServer.sln`。它采用 .NET 8 ASP.NET Core Minimal API，负责登录会话、硬件上传、设备最后使用用户、用户工作流和管理员控制台；YFrame 通过 `HardwareServerUrl` 与它协作，客户端不直接连接数据库。
 
 ### 3.3 分层
 
@@ -203,6 +235,19 @@ YFrame 工具集，个人项目展示
 
 主壳已拆成 ShellLayout、PluginList、StatusBar、ToolboxHost 四个子 ViewModel；窗口、对话框和 UI 线程通过 `IWindowService`、`IDialogService`、`IUiDispatcher` 抽象，避免 ViewModel 直接依赖 `Application.Current`。工作流画布拆成 `WorkflowGraphRenderer` 与 `WorkflowInteractionController`，`WorkflowBoard.xaml.cs` 只保留 View 生命周期和事件转发。
 
+YFrame 与 YServer 的协作边界：
+
+```text
+┌──────────────────────────────┐     REST/JSON     ┌──────────────────────────────┐
+│ YFrame（WPF 桌面端）          │ ───────────────▶ │ YServer（Minimal API）        │
+│ 离线优先 / 本地工作流          │                   │ 登录 / 硬件 / 设备 / 工作流   │
+└──────────────────────────────┘                   └──────────────┬───────────────┘
+                                                                  │ Npgsql
+                                                       ┌──────────▼──────────┐
+                                                       │ Neon PostgreSQL      │
+                                                       └─────────────────────┘
+```
+
 ### 3.4 启动时序
 
 1. 处理卸载参数与单实例互斥锁；
@@ -214,7 +259,8 @@ YFrame 工具集，个人项目展示
 7. 读取 `Config.Env`，请求 `YF_Version.json`；
 8. 按版本规则提示更新、跳过或继续；
 9. 构建 DI 容器；
-10. 解析主窗口、加载插件元数据、显示 Shell。
+10. 解析主窗口、加载插件元数据、显示 Shell；
+11. 后台读取 DPAPI Token，调用 YServer `/api/v1/auth/me` 校验；成功后同步当前用户工作流，YServer 不可达时保持离线。
 
 ---
 
@@ -348,7 +394,7 @@ YFrame 的可靠性设计：
 安全边界：
 
 - APM Endpoint 是公开配置，Token 是秘密；
-- 硬件上报客户端只持有服务器地址，不携带 API Key；YServer 只开放上传接口并按设备名 upsert；
+- 硬件上报客户端只持有服务器地址，不携带 API Key；YServer 的客户端接口只保留上传、登录和工作流同步，不提供公开设备查询；管理员控制台仅 `admin` 可访问只读聚合统计；
 - 当前硬件上报接口按需求不做鉴权，能访问该地址的调用方都可以按设备名写入或覆盖记录；生产环境应在网络层或反向代理层限制来源；
 - 登录 Token 使用 DPAPI 保存到 `%LocalAppData%\YFrame\auth.dat`，服务端只保存 Token 的 SHA-256 哈希；登录密码只在请求期间存在，客户端不持久化密码；
 - DPAPI 只保护落盘静态数据，不防同用户运行中的进程读取；
@@ -423,7 +469,7 @@ YFrame 默认离线启动，不强制登录：
 - 退出登录确认和退出成功提示使用主题化自定义弹窗，不使用系统原生 `MessageBox`；
 - 文件菜单也提供“退出登录”；
 - 退出登录会调用 `POST /api/v1/auth/logout`、清理本地 Token 并回到离线状态，不退出主窗口；
-- 登录与硬件上报共用 `Config.HardwareServerUrl`。
+- 登录、工作流、设备使用上报和硬件上报共用 `Config.HardwareServerUrl`；YServer 不可达时保持离线。
 
 安全边界：
 
@@ -567,9 +613,10 @@ YFrame 默认离线启动，不强制登录：
 
 ---
 
-## 6. 硬件检查与信息云上报
+<a id="hardware-check-apm-yserver"></a>
+## 6. 硬件检查、腾讯云应用性能监控(APM) 与自建后端 YServer
 
-硬件检查是框架内置的系统级工具，不使用第三方硬件库，基于 WMI、注册表和 Win32 P/Invoke。
+硬件检查是框架内置的系统级工具，不使用第三方硬件库，基于 WMI、注册表和 Win32 P/Invoke。本节同时说明硬件信息上报、APM 可观测性和 YServer 云端协作链路。
 
 ### 6.1 采集源
 
@@ -627,23 +674,38 @@ YFrame 默认离线启动，不强制登录：
 
 当前没有自定义 Metric、CPU/内存指标曲线和 CLS 式日志检索，因此 APM 的定位是“链路与错误可观测”，不是完整日志仓库。
 
-### 6.3 自建后端（YServer）与 云数据库PostgreSQL
+### 6.3 自建后端（YServer）与云数据库 PostgreSQL
 ![173464c6d7100295339705b8a37c075d.png](https://raw.gitcode.com/user-images/assets/7353928/be2df9a1-bf8e-443c-a42f-058b939911fb/173464c6d7100295339705b8a37c075d.png '173464c6d7100295339705b8a37c075d.png')
 
-出于性价比问题，由腾讯云PostgreSQL 切换到 Neon，并自建后台服务YServer。
+出于性价比考虑，硬件上报由腾讯云 PostgreSQL 切换到 Neon，并自建后台服务 YServer。YServer 以独立解决方案维护，位于 `..\YServer\YServer.sln`，与 YFrame 通过 REST/JSON 协作。
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7353928/baca4d43-7283-4e2a-b6ac-308aab0962ca/image.png 'image.png')
 设计核心：
 
 - 客户端只持有服务器地址，不持有数据库连接串，也不直接访问数据库；
-- YServer 采用 .NET 8 ASP.NET Core Minimal API，通过 REST/JSON 接口和 Npgsql 访问 Neon PostgreSQL 云数据库，形成“WPF 客户端 → ASP.NET Core 服务端 → Neon PostgreSQL 云数据库”的三层技术路线。
-- YServer 只允许上传：不提供查询、删除、按 id 更新等管理接口；
-- 设备检测硬件后，以设备名执行事务级 upsert（存在则更新、不存在则新增），并用 pg_advisory_xact_lock 将同一设备的并发上传串行化
+- YServer 采用 .NET 8 ASP.NET Core Minimal API，通过 REST/JSON 接口和 Npgsql 访问 Neon PostgreSQL 云数据库，形成“WPF 客户端 → ASP.NET Core 服务端 → Neon PostgreSQL 云数据库”的三层技术路线；
+- YServer 对客户端只保留硬件上传、设备使用记录、登录会话和工作流同步接口，设备统计只通过管理员只读控制台提供，不开放公开查询、删除、按 id 更新等管理接口；
+- 设备检测硬件后，以设备名执行事务级 upsert（存在则更新、不存在则新增），并用 `pg_advisory_xact_lock` 将同一设备的并发上传串行化；
+- 登录、工作流和设备使用上报使用 Bearer Token；硬件上传保持免鉴权，登录会话和云端工作流按用户隔离；
+- 数据库中的账号、Token、用户工作流、设备档案和设备最后使用用户均由 YServer 统一管理。
 
 ![image.png](https://raw.gitcode.com/user-images/assets/7353928/be31ed8b-1691-49c5-b8ab-e79d3ccd2cf6/image.png 'image.png')
 ![image.png](https://raw.gitcode.com/user-images/assets/7353928/d590e09b-3cca-418f-abbc-c915fa665c1b/image.png 'image.png')
 
-客户端不再需要 API Key；数据库连接串只保存在服务端 YServer 的 `appsettings.json` 中，由服务端保管。
+客户端不再需要 API Key；数据库连接串只保存在服务端 YServer 的 `appsettings.json` 中，由服务端保管。YServer 的完整接口、数据库表结构、发布和部署方式见 [YServer README](../YServer/README.md)。
+
+### 6.4 管理员控制台
+
+YServer 同时提供轻量的管理员只读控制台：
+
+- 根路径 `/` 是欢迎页，`/console/` 是管理员控制台；
+- 复用 YFrame 现有账号体系登录，只有 `role = admin` 的账号可以进入；
+- 概览展示设备总数、用户总数、近 7 天活跃设备、已绑定用户设备、云端工作流用户和近 24 小时新增设备；
+- 图表展示 CPU 品牌占比、GPU 品牌占比、内存容量分布和硬盘类型分布；
+- 表格展示最近 12 台上报设备的硬件摘要、最后使用用户和上报时间；
+- 控制台不自动轮询，登录后加载一次，之后只通过“刷新”按钮手动更新；
+- 统计接口为 `GET /api/v1/admin/dashboard`，未登录返回 401，非管理员返回 403，只提供聚合统计和最近设备摘要；
+- 当前硬件分布基于设备摘要文本解析，属于当前设备快照统计，暂不包含历史趋势图和硬件变更记录。
 
 ---
 
@@ -778,11 +840,11 @@ COS 对象键统一为 `YFrame/update/{uat|pdt}/{文件名}`。上传器固定�
 
 `Version.props` 是主框架、YF_Manager、测试和安装器的统一版本源，集中定义产品版本、构建天数、程序集版本、文件版本和信息版本。
 
-当前产品版本为 `2.1.6`。标题栏显示主次版本 `v2.1`；关于窗口显示 `2.1.6.<day>`；exe 文件版本同样包含构建天数。`Version` 必须保持三段数字，避免程序集版本变成五段。插件不导入该文件，保持独立默认版本。
+当前产品版本为 `2.2.1`。标题栏显示主次版本 `v2.2`；关于窗口显示 `2.2.1.<day>`；exe 文件版本同样包含构建天数。`Version` 必须保持三段数字，避免程序集版本变成五段。插件不导入该文件，保持独立默认版本。
 
 ### 8.2 测试
 
-当前 135 个测试全部通过，覆盖命令、配置、日志、插件调度、文件、TCP、MD5、正则、插件清单签名、安全安装、ZIP 解压失败行为和主壳布局状态等核心能力。测试项目通过 `dotnet test YFrame.Tests/YFrame.Tests.csproj` 执行。
+当前 151 个测试全部通过，覆盖命令、配置、日志、插件调度、文件、TCP、MD5、正则、插件清单签名、安全安装、ZIP 解压失败行为和主壳布局状态等核心能力。测试项目通过 `dotnet test YFrame.Tests/YFrame.Tests.csproj` 执行。
 
 ### 8.3 CI
 
@@ -876,6 +938,24 @@ YFrame/
 └── YF_TcpHelper/
 ```
 
+配套后端目录：
+
+```text
+../
+└── YServer/
+    ├── YServer.sln
+    ├── README.md
+    ├── AGENTS.md
+    └── YServer/
+        ├── Program.cs
+        ├── Data/              # 硬件、用户、Token、工作流和控制台统计
+        ├── Endpoints/         # REST/JSON 接口
+        ├── Models/            # 请求与响应模型
+        ├── Security/          # Token 助手与密码哈希
+        ├── wwwroot/           # 欢迎页 / 管理员控制台 / ECharts
+        └── appsettings.json   # 数据库连接串与表名
+```
+
 ---
 
 ## 11. 插件开发
@@ -917,7 +997,7 @@ ViewModel 只需实现插件标识、显示名称、命令入口和回调事件�
 | `ApmEnabled` | 是否启用 APM OpenTelemetry，默认 `true` |
 | `ApmServiceName` | APM 服务名，默认 `YFrame` |
 | `ApmEnvironment` | APM 环境，默认 `uat` |
-| `HardwareServerUrl` | YServer 基础地址（登录与硬件上报共用），默认 `http://123.57.246.122` |
+| `HardwareServerUrl` | YServer 基础地址（登录、工作流、设备使用和硬件上报共用），默认 `http://123.57.246.122` |
 
 其他本地数据：
 
@@ -938,12 +1018,13 @@ COS 上传器不会把 SecretId/SecretKey 写入配置，只在运行时从 `Sec
 - 更新器为框架依赖单文件，目标机器需要 .NET 8 Desktop Runtime；安装器为自包含单文件；
 - APM 当前只上报 Trace 和 Error Span，不包含 CPU/内存 Metric；APM 控制台没有 CLS 式日志检索，完整日志需接 CLS；
 - 硬件上报接口按需求不鉴权，任意能访问服务器地址的调用方都可以按设备名写入或覆盖数据；生产环境应在网络层或反向代理层限制来源；
-- YServer 默认连接 Neon `yframe.device`，连接串只保存在服务端配置中，客户端不持有数据库凭据；
+- YServer 默认连接 Neon `yframe` 数据库，涉及 `device`、`user`、`user_token` 和 `user_workflow` 表；连接串只保存在服务端配置中，客户端不持有数据库凭据；
 - YFrame 默认离线可用，不强制登录；菜单栏右上角提供登录入口，点击后才打开登录窗口；
 - 自动登录 Token 保存在本机 DPAPI 文件，服务端固定 30 天过期；启动后静默校验，YServer 不可达时保持离线；
 - 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地，服务器无记录时保留本地；
 - 登录默认使用 HTTP 服务器地址，正式环境必须配置 HTTPS；当前未实现注册、用户管理、修改密码和找回密码。
-- 工作任务目前只做本地 JSON 持久化，不做多端同步或协作；
+- YServer 管理员控制台只提供当前设备快照的聚合统计，暂无历史趋势图和硬件变更记录；控制台不自动轮询，只保留手动刷新；
+- 工作任务以本地 JSON 持久化，并支持按账号上传/下载到 YServer；当前为覆盖式整文档同步，不保留历史版本，不提供多人实时协作；
 - `YFrame.upload.cos` 依赖本地 `SecretKey.csv`，不会保存 SecretId/SecretKey；公开分发前应改用临时凭证或服务端上传；
 - 上传器输出目录与 `YFrame.Sign` 一致，均在 `YFrame.Pack/bin/{Configuration}/net8.0-windows/`。
 
