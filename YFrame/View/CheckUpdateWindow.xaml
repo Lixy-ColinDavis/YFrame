@@ -12,7 +12,11 @@
         Background="Transparent"
         FontFamily="{DynamicResource UiFontFamily}"
         UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        SnapsToDevicePixels="True"
+        Loaded="Window_Loaded">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
     <Border Background="{DynamicResource WindowBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="1"
@@ -49,28 +53,33 @@
             <Border Grid.Row="2" Style="{StaticResource BadgeBorder}" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="CurrentVersionText" FontSize="11"
+                               Text="{Binding CurrentVersionText}"
                                Foreground="{DynamicResource SubtleTextBrush}"/>
                     <TextBlock Text="  →  " FontSize="11"
                                Foreground="{DynamicResource SubtleTextBrush}"/>
                     <TextBlock x:Name="NewVersionText" FontSize="11" FontWeight="Bold"
+                               Text="{Binding NewVersionText}"
                                Foreground="{DynamicResource AccentBrush}"/>
                 </StackPanel>
             </Border>
 
             <!-- 状态文本 -->
             <TextBlock x:Name="StatusText" Grid.Row="4"
-                       Text="正在检查更新..."
+                       Text="{Binding StatusText}"
                        FontSize="12" LineHeight="21"
                        Foreground="{DynamicResource TextBrush}"
                        TextWrapping="Wrap"/>
 
             <!-- 按钮区 -->
             <StackPanel x:Name="ButtonPanel" Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="CloseOnlyButton" Content="关闭" Click="CloseButton_Click" Margin="0,0,8,0"/>
+                <Button x:Name="CloseOnlyButton" Content="关闭" Click="CloseButton_Click"
+                        Visibility="{Binding ShowCloseOnly, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0"/>
                 <Button x:Name="ForceUpdateButton" Content="强制更新" Style="{StaticResource PrimaryButton}"
-                        Click="ForceUpdateButton_Click" Visibility="Collapsed"/>
+                        Command="{Binding ForceUpdateCommand}"
+                        Visibility="{Binding ShowForceUpdate, Converter={StaticResource BoolToVis}}"/>
                 <Button x:Name="UpdateButton" Content="立即更新" Style="{StaticResource PrimaryButton}"
-                        Click="UpdateButton_Click" Visibility="Collapsed"/>
+                        Command="{Binding UpdateCommand}"
+                        Visibility="{Binding ShowUpdate, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
         </Grid>
     </Border>

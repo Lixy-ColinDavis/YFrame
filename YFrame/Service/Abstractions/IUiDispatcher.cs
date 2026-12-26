@@ -14,4 +14,13 @@ public interface IUiDispatcher
     /// <param name="func">待执行操作</param>
     /// <returns>操作结果</returns>
     T Invoke<T>(System.Func<T> func);
+
+    /// <summary>在 UI 线程异步执行，不等待结果。</summary>
+    /// <param name="action">待执行操作</param>
+    void Post(System.Action action);
+
+    /// <summary>在 UI 线程异步执行并返回可等待任务。</summary>
+    /// <param name="action">待执行操作</param>
+    /// <returns>任务</returns>
+    System.Threading.Tasks.Task InvokeAsync(System.Action action);
 }

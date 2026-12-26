@@ -15,6 +15,9 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         Loaded="Window_Loaded">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
     <Grid Margin="18">
         <!-- 独立阴影层：让登录窗口更像主界面的浮层，同时不把阴影效果作用到文字上 -->
         <Border Background="{DynamicResource WindowBrush}" CornerRadius="14">
@@ -70,6 +73,7 @@
             <TextBox x:Name="UsernameBox"
                      MinHeight="34"
                      MaxLength="256"
+                     Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
                      AutomationProperties.Name="{DynamicResource key_LoginUsername}"/>
 
             <TextBlock Text="{DynamicResource key_LoginPassword}"
@@ -83,14 +87,15 @@
 
             <CheckBox x:Name="AutoLoginCheckBox"
                       Content="{DynamicResource key_LoginAutoLogin}"
-                      IsChecked="True"
+                      IsChecked="{Binding AutoLogin}"
                       Margin="0,14,0,0"/>
 
             <TextBlock x:Name="ErrorText"
                        Foreground="{DynamicResource DangerBrush}"
                        FontSize="11.5" LineHeight="19"
                        TextWrapping="Wrap"
-                       Visibility="Collapsed"
+                       Text="{Binding ErrorMessage}"
+                       Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"
                        Margin="0,10,0,0"/>
 
             <StackPanel Orientation="Horizontal"
@@ -104,6 +109,7 @@
                         Content="{DynamicResource key_LoginButton}"
                         Style="{StaticResource PrimaryButton}"
                         IsDefault="True"
+                        IsEnabled="{Binding IsNotBusy}"
                         Click="LoginButton_Click"/>
             </StackPanel>
         </StackPanel>

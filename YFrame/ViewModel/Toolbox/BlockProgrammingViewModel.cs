@@ -6,17 +6,15 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Input;
-using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model.Toolbox;
+using YFrame.Service.Abstractions;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -26,126 +24,20 @@ namespace YFrame.ViewModel.Toolbox
     /// </summary>
     public sealed class BlockProgrammingViewModel : ViewModelBase, IDisposable
     {
-        #region Win32 钩子
-
-        private const int WhKeyboardLl = 13;
-        private const int WmKeyDown = 0x0100;
-        private const int WmKeyUp = 0x0101;
-        private const int WmSysKeyDown = 0x0104;
-        private const int WmSysKeyUp = 0x0105;
-
-        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Kbdllhookstruct
-        {
-            /// <summary>虚拟键码，例如 0x31 表示数字 1。</summary>
-            public uint VkCode;
-
-            /// <summary>硬件扫描码。</summary>
-            public uint ScanCode;
-
-            /// <summary>按键标志；LLKHF_INJECTED 表示由程序模拟。</summary>
-            public uint Flags;
-
-            /// <summary>事件时间戳。</summary>
-            public uint Time;
-
-            /// <summary>附加信息。</summary>
-            public UIntPtr DwExtraInfo;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SetWindowsHookEx(
-            int idHook,
-            LowLevelKeyboardProc lpfn,
-            IntPtr hMod,
-            uint dwThreadId);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr CallNextHookEx(
-            IntPtr hhk,
-            int nCode,
-            IntPtr wParam,
-            IntPtr lParam);
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr GetModuleHandle(string? lpModuleName);
-
-        private const uint InputKeyboard = 1;
-        private const uint KeyeventfKeyUp = 0x0002;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Keybdinput
-        {
-            public ushort WVk;
-            public ushort WScan;
-            public uint DwFlags;
-            public uint Time;
-            public UIntPtr DwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Mouseinput
-        {
-            public int Dx;
-            public int Dy;
-            public uint MouseData;
-            public uint DwFlags;
-            public uint Time;
-            public UIntPtr DwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Hardwareinput
-        {
-            public uint Msg;
-            public ushort ParamL;
-            public ushort ParamH;
-        }
-
-        [StructLayout(LayoutKind.Explicit)]
-        private struct InputUnion
-        {
-            [FieldOffset(0)] public Mouseinput Mi;
-            [FieldOffset(0)] public Keybdinput Ki;
-            [FieldOffset(0)] public Hardwareinput Hi;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Input
-        {
-            public uint Type;
-            public InputUnion U;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern uint SendInput(
-            uint nInputs,
-            [In] Input[] pInputs,
-            int cbSize);
-
-        #endregion
-
         #region 字段与事件
 
-        private readonly LowLevelKeyboardProc _hookProc;
-        private IntPtr _hookHandle = IntPtr.Zero;
-
-        // 记录当前按下的物理键，用于过滤长按产生的重复 KeyDown
-        private readonly HashSet<uint> _pressedKeys = new();
+        private readonly IUiDispatcher _uiDispatcher;
+        private readonly IApplicationLifetime _applicationLifetime;
+        private readonly IFileSystemService _fileSystem;
+        private readonly IGlobalKeyboardHookService _keyboardHook;
+        private readonly IInputSimulatorService _inputSimulator;
         private CancellationTokenSource? _runCts;
         private TaskCompletionSource<string>? _keyInputTcs;
         private volatile int _activeRuns;
         private long _suppressTriggerUntilTicks;
         private bool _isRunning;
         private string _statusText = "未运行";
-        private readonly DispatcherTimer _saveTimer;
+        private CancellationTokenSource? _saveDebounceCts;
         private bool _loadingScript;
 
         private static readonly JsonSerializerOptions ScriptJsonOptions = new()
@@ -230,38 +122,51 @@ namespace YFrame.ViewModel.Toolbox
         /// <summary>
         /// 创建积木键盘宏 ViewModel。
         /// </summary>
-        public BlockProgrammingViewModel()
+        /// <param name="uiDispatcher">UI 线程调度服务。</param>
+        /// <param name="applicationLifetime">应用生命周期服务。</param>
+        /// <param name="fileSystem">文件系统服务。</param>
+        /// <param name="keyboardHook">全局键盘钩子服务。</param>
+        /// <param name="inputSimulator">键盘输入模拟服务。</param>
+        public BlockProgrammingViewModel(
+            IUiDispatcher uiDispatcher,
+            IApplicationLifetime applicationLifetime,
+            IFileSystemService fileSystem,
+            IGlobalKeyboardHookService keyboardHook,
+            IInputSimulatorService inputSimulator)
         {
-            _hookProc = HookCallback;
+            _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
+            _applicationLifetime = applicationLifetime ?? throw new ArgumentNullException(nameof(applicationLifetime));
+            _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
+            _keyboardHook = keyboardHook ?? throw new ArgumentNullException(nameof(keyboardHook));
+            _inputSimulator = inputSimulator ?? throw new ArgumentNullException(nameof(inputSimulator));
+
             RunCommand = new YF_RelayCommand<object>(_ => Run(), _ => !IsRunning);
             StopCommand = new YF_RelayCommand<object>(_ => Stop(), _ => IsRunning);
             ClearCommand = new YF_RelayCommand<object>(_ => Clear(), _ => !IsExecuting);
-            _saveTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(350)
-            };
-            _saveTimer.Tick += (_, _) =>
-            {
-                _saveTimer.Stop();
-                SaveScriptsNow();
-            };
 
             AddLog("sys", "欢迎使用积木键盘宏 · 从左侧拖出积木开始");
             LoadScripts();
 
+            _keyboardHook.KeyPressed += OnHookKeyPressed;
             // 应用退出前再保存一次，避免最后一次修改还在防抖计时器里
-            if (Application.Current != null)
-                Application.Current.Exit += OnApplicationExit;
+            _applicationLifetime.Exit += OnApplicationExit;
         }
 
-        private void OnApplicationExit(object? sender, ExitEventArgs e)
+        /// <summary>应用退出时保存当前脚本。</summary>
+        /// <param name="sender">事件源。</param>
+        /// <param name="e">事件参数。</param>
+        private void OnApplicationExit(object? sender, EventArgs e)
             => SaveScriptsNow();
 
         /// <summary>释放钩子并停止脚本。</summary>
         public void Dispose()
         {
             SaveScriptsNow();
-            _saveTimer.Stop();
+            _saveDebounceCts?.Cancel();
+            _saveDebounceCts?.Dispose();
+            _saveDebounceCts = null;
+            _keyboardHook.KeyPressed -= OnHookKeyPressed;
+            _applicationLifetime.Exit -= OnApplicationExit;
             Stop();
         }
 
@@ -636,99 +541,26 @@ namespace YFrame.ViewModel.Toolbox
 
         #region 钩子实现
 
+        /// <summary>安装全局键盘钩子。</summary>
         private bool InstallHook()
         {
-            if (_hookHandle != IntPtr.Zero)
+            if (_keyboardHook.Start())
                 return true;
 
-            _hookHandle = SetWindowsHookEx(
-                WhKeyboardLl,
-                _hookProc,
-                GetModuleHandle(null),
-                0);
-
-            if (_hookHandle == IntPtr.Zero)
-            {
-                int error = Marshal.GetLastWin32Error();
-                AddLog("err", $"安装键盘钩子失败，Win32 错误码: {error}");
-                return false;
-            }
-
-            return true;
+            AddLog("err", "安装键盘钩子失败，请查看日志。");
+            return false;
         }
 
-        private void UninstallHook()
-        {
-            if (_hookHandle == IntPtr.Zero)
-                return;
+        /// <summary>卸载全局键盘钩子。</summary>
+        private void UninstallHook() => _keyboardHook.Stop();
 
-            UnhookWindowsHookEx(_hookHandle);
-            _hookHandle = IntPtr.Zero;
-            lock (_pressedKeys)
-                _pressedKeys.Clear();
-        }
+        /// <summary>把钩子线程的按键事件切回 UI 线程处理。</summary>
+        /// <param name="token">按键标识。</param>
+        private void OnHookKeyPressed(string token)
+            => _uiDispatcher.Post(() => OnPhysicalKeyPressed(token));
 
-        /// <summary>
-        /// 低级键盘钩子回调。系统每收到一次键盘事件就调用一次。
-        /// 钩子回调必须尽快返回，不能在这里执行耗时操作。
-        /// </summary>
-        /// <param name="nCode">钩子状态码；小于 0 表示当前消息不需要处理，直接交给下一个钩子。</param>
-        /// <param name="wParam">键盘消息类型，例如 WM_KEYDOWN、WM_KEYUP、WM_SYSKEYDOWN。</param>
-        /// <param name="lParam">指向 KBDLLHOOKSTRUCT 的指针，包含虚拟键码、扫描码和注入标志。</param>
-        /// <returns>通常返回 CallNextHookEx 的结果；返回非零值会阻止事件继续传递。</returns>
-        private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
-        {
-            try
-            {
-                // nCode < 0 时系统要求不要处理，直接放行
-                if (nCode >= 0)
-                {
-                    // wParam 在这里是键盘消息编号，不是普通窗口句柄
-                    int message = wParam.ToInt32();
-
-                    // lParam 指向 KBDLLHOOKSTRUCT，用结构体读出按键信息
-                    var data = Marshal.PtrToStructure<Kbdllhookstruct>(lParam);
-
-                    // 不区分物理输入和远程桌面注入输入；
-                    // 只要求脚本执行完成前不要再次触发。
-                    if (message is WmKeyDown or WmSysKeyDown)
-                    {
-                        if (_activeRuns > 0 ||
-                            Environment.TickCount64 < Interlocked.Read(ref _suppressTriggerUntilTicks))
-                            return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
-
-                        // 按虚拟键码记录按下状态；同一个键的自动重复只处理第一次
-                        bool repeated;
-                        lock (_pressedKeys)
-                            repeated = !_pressedKeys.Add(data.VkCode);
-
-                        if (repeated)
-                            return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
-
-                        string token = MapVirtualKey(data.VkCode);
-
-                        // 钩子线程不直接操作界面，切回 WPF UI 线程再做判断
-                        Application.Current?.Dispatcher.BeginInvoke(
-                            new Action(() => OnPhysicalKeyPressed(token)));
-                    }
-                    else if (message is WmKeyUp or WmSysKeyUp)
-                    {
-                        // 松开后移除记录，下一次按下才能重新触发
-                        lock (_pressedKeys)
-                            _pressedKeys.Remove(data.VkCode);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                // 钩子内部异常不能向外抛，否则会影响系统键盘消息链
-                YF_Manager_Main.logger?.ErrorInfo("BlockProgramming.HookCallback", ex.Message);
-            }
-
-            // 放行给下一个钩子，保证其他程序和系统快捷键正常工作
-            return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
-        }
-
+        /// <summary>处理物理按键按下事件。</summary>
+        /// <param name="token">按键标识。</param>
         private void OnPhysicalKeyPressed(string token)
         {
             if (!IsRunning)
@@ -763,27 +595,6 @@ namespace YFrame.ViewModel.Toolbox
 
         private static bool MatchesTrigger(string trigger, string token)
             => trigger == "any" || string.Equals(trigger, token, StringComparison.OrdinalIgnoreCase);
-
-        private static string MapVirtualKey(uint vk)
-        {
-            return vk switch
-            {
-                0x20 => " ",
-                0x0D => "Enter",
-                0x25 => "ArrowLeft",
-                0x26 => "ArrowUp",
-                0x27 => "ArrowRight",
-                0x28 => "ArrowDown",
-                0x57 => "w",
-                0x41 => "a",
-                0x53 => "s",
-                0x44 => "d",
-                0x54 => "t",
-                0x31 => "1",
-                0x32 => "2",
-                _ => "vk:" + vk.ToString(CultureInfo.InvariantCulture)
-            };
-        }
 
         private static string KeyDisplay(string token) => token switch
         {
@@ -910,7 +721,7 @@ namespace YFrame.ViewModel.Toolbox
                         ushort vk = KeyToVirtualKey(key);
                         if (vk != 0)
                         {
-                            SendKey(vk);
+                            _inputSimulator.SendKey(vk);
                             AddLog("sys", $"⌨ 按下「{KeyDisplay(key)}」");
                         }
                         break;
@@ -945,7 +756,7 @@ namespace YFrame.ViewModel.Toolbox
         /// <summary>
         /// 在指定时长内按随机毫秒间隔模拟按键。
         /// </summary>
-        private static int RepeatKeyCore(
+        private int RepeatKeyCore(
             string key,
             double seconds,
             double minMs,
@@ -981,7 +792,7 @@ namespace YFrame.ViewModel.Toolbox
                 if (token.IsCancellationRequested || elapsed.Elapsed >= total)
                     break;
 
-                SendKey(vk);
+                _inputSimulator.SendKey(vk);
                 count++;
             }
 
@@ -1040,23 +851,6 @@ namespace YFrame.ViewModel.Toolbox
             };
         }
 
-        /// <summary>
-        /// 模拟按下并释放一个按键。
-        /// 与旧版键盘宏保持一致：一次 SendInput 提交按下/释放，不写 dwExtraInfo。
-        /// </summary>
-        private static void SendKey(ushort vk)
-        {
-            var inputs = new Input[2];
-            inputs[0].Type = InputKeyboard;
-            inputs[0].U.Ki.WVk = vk;
-
-            inputs[1].Type = InputKeyboard;
-            inputs[1].U.Ki.WVk = vk;
-            inputs[1].U.Ki.DwFlags = KeyeventfKeyUp;
-
-            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
-        }
-
         #endregion
 
         #region 日志
@@ -1084,8 +878,35 @@ namespace YFrame.ViewModel.Toolbox
             if (_loadingScript)
                 return;
 
-            _saveTimer.Stop();
-            _saveTimer.Start();
+            _saveDebounceCts?.Cancel();
+            _saveDebounceCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _saveDebounceCts = cts;
+            _ = SaveAfterDelayAsync(cts);
+        }
+
+        /// <summary>等待防抖时间后在 UI 线程保存脚本。</summary>
+        /// <param name="cts">本次防抖的取消源。</param>
+        private async Task SaveAfterDelayAsync(CancellationTokenSource cts)
+        {
+            try
+            {
+                await Task.Delay(350, cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            _uiDispatcher.Post(() =>
+            {
+                if (!ReferenceEquals(_saveDebounceCts, cts))
+                    return;
+
+                _saveDebounceCts = null;
+                cts.Dispose();
+                SaveScriptsNow();
+            });
         }
 
         /// <summary>立即把当前脚本写入磁盘。</summary>
@@ -1110,12 +931,12 @@ namespace YFrame.ViewModel.Toolbox
                 string path = ScriptFilePath;
                 string? directory = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(directory))
-                    Directory.CreateDirectory(directory);
+                    _fileSystem.CreateDirectory(directory);
 
                 string temp = path + ".tmp";
                 string json = JsonSerializer.Serialize(file, ScriptJsonOptions);
-                File.WriteAllText(temp, json, new UTF8Encoding(false));
-                File.Move(temp, path, true);
+                _fileSystem.WriteAllText(temp, json);
+                _fileSystem.Move(temp, path, true);
             }
             catch (Exception ex)
             {
@@ -1127,13 +948,13 @@ namespace YFrame.ViewModel.Toolbox
         private void LoadScripts()
         {
             string path = ScriptFilePath;
-            if (!File.Exists(path))
+            if (!_fileSystem.Exists(path))
                 return;
 
             _loadingScript = true;
             try
             {
-                string json = File.ReadAllText(path, Encoding.UTF8);
+                string json = _fileSystem.ReadAllText(path);
                 var file = JsonSerializer.Deserialize<ScriptFileDto>(json, ScriptJsonOptions);
                 if (file?.Scripts == null)
                     return;

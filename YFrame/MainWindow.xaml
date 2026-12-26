@@ -231,7 +231,7 @@
                             <MenuItem Header="{DynamicResource key_Open}" Command="{Binding OpenScriptCommand}"/>
                             <MenuItem Header="{DynamicResource key_Save}" Command="{Binding SaveScriptCommand}"/>
                             <Separator/>
-                            <MenuItem Header="{DynamicResource key_Logout}" Click="LogoutMenuItem_Click"/>
+                            <MenuItem Header="{DynamicResource key_Logout}" Command="{Binding LogoutCommand}"/>
                             <MenuItem Header="{DynamicResource key_Exit}" Command="{Binding Btn_Exit_Command}"/>
                         </MenuItem>
                         <MenuItem Header="{DynamicResource key_Edit}"/>
@@ -266,15 +266,15 @@
                         <!-- 登录入口放在菜单栏最右侧；离线时显示“登录”，已登录时显示用户名 -->
                         <Button x:Name="LoginEntryButton"
                                 Grid.Column="1"
-                                Content="{DynamicResource key_LoginButton}"
-                                Click="LoginEntryButton_Click"
+                                Content="{Binding LoginEntryText}"
+                                Command="{Binding LoginEntryCommand}"
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Foreground="{DynamicResource AccentBrush}"
                                 Padding="10,5"
                                 Margin="0,0,10,0"
                                 VerticalAlignment="Center"
-                                ToolTip="{DynamicResource key_LoginButton}"/>
+                                ToolTip="{Binding LoginEntryToolTip}"/>
                     </Grid>
                 </Border>
 
@@ -410,11 +410,11 @@
                             <Button x:Name="UploadWorkflowButton"
                                     Grid.Column="1"
                                     Content="{DynamicResource key_UploadWorkflow}"
-                                    Click="UploadWorkflowButton_Click"
+                                    Command="{Binding UploadWorkflowCommand}"
                                     IsEnabled="{Binding Shell.IsWorkflowActive}"
                                     Padding="12,5"
                                     VerticalAlignment="Center"
-                                    Visibility="Collapsed"
+                                    Visibility="{Binding UploadWorkflowVisibility}"
                                     ToolTip="{DynamicResource key_UploadWorkflowTooltip}"/>
                         </Grid>
                     </Border>

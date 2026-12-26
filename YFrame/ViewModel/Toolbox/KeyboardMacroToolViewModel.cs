@@ -1,10 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows;
 using YF_Manager;
+using YFrame.Service.Abstractions;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -15,121 +14,12 @@ namespace YFrame.ViewModel.Toolbox
     /// </summary>
     public sealed class KeyboardMacroToolViewModel : ViewModelBase, IDisposable
     {
-        #region Win32 常量与 P/Invoke
-
-        private const int WhKeyboardLl = 13;
-        private const int WmKeyDown = 0x0100;
-        private const int WmKeyUp = 0x0101;
-        private const int WmSysKeyDown = 0x0104;
-        private const int WmSysKeyUp = 0x0105;
-        private const uint LlkhfInjected = 0x10;
-        private const uint VkT = 0x54;
-        private const uint Vk1 = 0x31;
-        private const uint InputKeyboard = 1;
-        private const uint KeyeventfKeyUp = 0x0002;
-
-        /// <summary>
-        /// 低级键盘钩子回调委托；必须保持字段引用，避免被 GC 回收。
-        /// </summary>
-        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-        private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-        /// <summary>
-        /// 低级键盘钩子结构。
-        /// </summary>
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Kbdllhookstruct
-        {
-            public uint VkCode;
-            public uint ScanCode;
-            public uint Flags;
-            public uint Time;
-            public UIntPtr DwExtraInfo;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr SetWindowsHookEx(
-            int idHook,
-            LowLevelKeyboardProc lpfn,
-            IntPtr hMod,
-            uint dwThreadId);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr CallNextHookEx(
-            IntPtr hhk,
-            int nCode,
-            IntPtr wParam,
-            IntPtr lParam);
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr GetModuleHandle(string? lpModuleName);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Keybdinput
-        {
-            public ushort WVk;
-            public ushort WScan;
-            public uint DwFlags;
-            public uint Time;
-            public UIntPtr DwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Mouseinput
-        {
-            public int Dx;
-            public int Dy;
-            public uint MouseData;
-            public uint DwFlags;
-            public uint Time;
-            public UIntPtr DwExtraInfo;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Hardwareinput
-        {
-            public uint Msg;
-            public ushort ParamL;
-            public ushort ParamH;
-        }
-
-        [StructLayout(LayoutKind.Explicit)]
-        private struct InputUnion
-        {
-            [FieldOffset(0)]
-            public Mouseinput Mi;
-
-            [FieldOffset(0)]
-            public Keybdinput Ki;
-
-            [FieldOffset(0)]
-            public Hardwareinput Hi;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct Input
-        {
-            public uint Type;
-            public InputUnion U;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern uint SendInput(
-            uint nInputs,
-            [In] Input[] pInputs,
-            int cbSize);
-
-        #endregion
-
         #region 字段
 
-        private readonly LowLevelKeyboardProc _hookProc;
-        private IntPtr _hookHandle = IntPtr.Zero;
-        private volatile bool _triggerKeyDown;
+        private readonly IUiDispatcher _uiDispatcher;
+        private readonly IGlobalKeyboardHookService _keyboardHook;
+        private readonly IInputSimulatorService _inputSimulator;
+        private readonly IResourceService _resource;
         private CancellationTokenSource? _macroCts;
         private bool _isEnabled;
         private bool _isRunning;
@@ -274,10 +164,22 @@ namespace YFrame.ViewModel.Toolbox
         /// <summary>
         /// 创建键盘宏工具 ViewModel。
         /// </summary>
-        public KeyboardMacroToolViewModel()
+        /// <summary>创建键盘宏工具 ViewModel。</summary>
+        /// <param name="uiDispatcher">UI 线程调度服务。</param>
+        /// <param name="keyboardHook">全局键盘钩子服务。</param>
+        /// <param name="inputSimulator">键盘输入模拟服务。</param>
+        /// <param name="resource">本地化资源服务。</param>
+        public KeyboardMacroToolViewModel(
+            IUiDispatcher uiDispatcher,
+            IGlobalKeyboardHookService keyboardHook,
+            IInputSimulatorService inputSimulator,
+            IResourceService resource)
         {
-            // 委托必须保存在字段中，否则钩子回调可能被 GC 回收
-            _hookProc = HookCallback;
+            _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
+            _keyboardHook = keyboardHook ?? throw new ArgumentNullException(nameof(keyboardHook));
+            _inputSimulator = inputSimulator ?? throw new ArgumentNullException(nameof(inputSimulator));
+            _resource = resource ?? throw new ArgumentNullException(nameof(resource));
+            _keyboardHook.KeyPressed += OnHookKeyPressed;
         }
 
         /// <summary>
@@ -285,6 +187,7 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         public void Dispose()
         {
+            _keyboardHook.KeyPressed -= OnHookKeyPressed;
             Disable();
         }
 
@@ -292,109 +195,40 @@ namespace YFrame.ViewModel.Toolbox
 
         #region 键盘钩子
 
-        /// <summary>
-        /// 安装全局低级键盘钩子。
-        /// </summary>
+        /// <summary>安装全局低级键盘钩子。</summary>
         private void InstallHook()
         {
-            if (_hookHandle != IntPtr.Zero)
-                return;
-
-            try
+            if (_keyboardHook.Start())
             {
-                _hookHandle = SetWindowsHookEx(
-                    WhKeyboardLl,
-                    _hookProc,
-                    GetModuleHandle(null),
-                    0);
-
-                if (_hookHandle == IntPtr.Zero)
-                {
-                    int error = Marshal.GetLastWin32Error();
-                    _isEnabled = false;
-                    OnPropertyChanged(nameof(IsEnabled));
-                    OnPropertyChanged(nameof(StatusText));
-                    AppendLog($"安装键盘钩子失败，Win32 错误码: {error}");
-                    YF_Manager_Main.logger?.ErrorInfo(
-                        "KeyboardMacroTool",
-                        $"SetWindowsHookEx 失败，错误码: {error}");
-                    return;
-                }
-
                 AppendLog("已启用全局监听，按 T 键触发。");
+                return;
             }
-            catch (Exception ex)
-            {
-                _isEnabled = false;
-                OnPropertyChanged(nameof(IsEnabled));
-                OnPropertyChanged(nameof(StatusText));
-                AppendLog("安装键盘钩子异常：" + ex.Message);
-                YF_Manager_Main.logger?.ErrorInfo("KeyboardMacroTool", ex.Message);
-            }
+
+            _isEnabled = false;
+            OnPropertyChanged(nameof(IsEnabled));
+            OnPropertyChanged(nameof(StatusText));
+            AppendLog("安装键盘钩子失败，请查看日志。");
         }
 
-        /// <summary>
-        /// 卸载钩子并取消当前宏。
-        /// </summary>
+        /// <summary>卸载钩子并取消当前宏。</summary>
         private void Disable()
         {
             _macroCts?.Cancel();
-
-            if (_hookHandle != IntPtr.Zero)
-            {
-                UnhookWindowsHookEx(_hookHandle);
-                _hookHandle = IntPtr.Zero;
-            }
-
-            _triggerKeyDown = false;
+            _keyboardHook.Stop();
             AppendLog("已关闭全局监听。");
         }
 
-        /// <summary>
-        /// 低级键盘钩子回调：
-        /// 只处理非注入的 T 键（VK_T）按下，
-        /// 避免宏自己模拟的数字 1 按键再次触发。
-        /// </summary>
-        private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+        /// <summary>过滤物理 T 键并切回 UI 线程处理。</summary>
+        /// <param name="token">按键标识。</param>
+        private void OnHookKeyPressed(string token)
         {
-            try
-            {
-                if (nCode >= 0)
-                {
-                    int message = wParam.ToInt32();
-                    var data = Marshal.PtrToStructure<Kbdllhookstruct>(lParam);
-                    bool isInjected = (data.Flags & LlkhfInjected) != 0;
+            if (!string.Equals(token, "t", StringComparison.OrdinalIgnoreCase))
+                return;
 
-                    if (!isInjected && data.VkCode == VkT)
-                    {
-                        if (message == WmKeyDown || message == WmSysKeyDown)
-                        {
-                            // 只响应第一次按下，过滤长按产生的自动重复
-                            if (!_triggerKeyDown)
-                            {
-                                _triggerKeyDown = true;
-                                Application.Current?.Dispatcher.BeginInvoke(
-                                    new Action(OnTriggerKeyPressed));
-                            }
-                        }
-                        else if (message == WmKeyUp || message == WmSysKeyUp)
-                        {
-                            _triggerKeyDown = false;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                YF_Manager_Main.logger?.ErrorInfo("KeyboardMacroTool.HookCallback", ex.Message);
-            }
-
-            return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+            _uiDispatcher.Post(OnTriggerKeyPressed);
         }
 
-        /// <summary>
-        /// 物理 T 键按下后的处理：满足条件时启动宏。
-        /// </summary>
+        /// <summary>物理 T 键按下后的处理：满足条件时启动宏。</summary>
         private void OnTriggerKeyPressed()
         {
             if (!IsEnabled || IsRunning)
@@ -402,10 +236,6 @@ namespace YFrame.ViewModel.Toolbox
 
             StartMacro();
         }
-
-        #endregion
-
-        #region 宏执行
 
         /// <summary>
         /// 启动一次键盘宏。
@@ -617,34 +447,17 @@ namespace YFrame.ViewModel.Toolbox
             return TimeSpan.FromMilliseconds(milliseconds);
         }
 
-        /// <summary>
-        /// 模拟按下并释放数字 1。
-        /// 使用 SendInput 一次提交按下和释放，减少两次 P/Invoke 的间隔开销；
-        /// 注入按键带 LLKHF_INJECTED 标志，钩子会忽略，避免递归触发。
-        /// </summary>
-        private static void PressKey1()
+        /// <summary>模拟按下并释放数字 1。</summary>
+        private void PressKey1()
         {
-            var inputs = new Input[2];
-            inputs[0].Type = InputKeyboard;
-            inputs[0].U.Ki.WVk = (ushort)Vk1;
-            inputs[1].Type = InputKeyboard;
-            inputs[1].U.Ki.WVk = (ushort)Vk1;
-            inputs[1].U.Ki.DwFlags = KeyeventfKeyUp;
-
-            SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+            _inputSimulator.SendKey(0x31);
         }
 
-        /// <summary>
-        /// 将 UI 更新投递到 WPF 主线程。
-        /// </summary>
-        /// <param name="action">待执行的 UI 操作</param>
-        private static void PostToUi(Action action)
+        /// <summary>将 UI 更新投递到 WPF 主线程。</summary>
+        /// <param name="action">待执行的 UI 操作。</param>
+        private void PostToUi(Action action)
         {
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher == null || dispatcher.CheckAccess())
-                action();
-            else
-                dispatcher.BeginInvoke(action);
+            _uiDispatcher.Post(action);
         }
 
         #endregion
@@ -684,8 +497,8 @@ namespace YFrame.ViewModel.Toolbox
         /// <param name="key">资源键</param>
         /// <param name="fallback">默认文本</param>
         /// <returns>本地化文本</returns>
-        private static string GetString(string key, string fallback)
-            => Application.Current?.TryFindResource(key) as string ?? fallback;
+        private string GetString(string key, string fallback)
+            => _resource.TryGetString(key) ?? fallback;
 
         #endregion
     }

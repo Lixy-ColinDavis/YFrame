@@ -2,7 +2,7 @@
 
 > **用途：** 不重复通读全部代码的情况下，准确理解 YFrame 的架构、插件契约、构建方式、更新链路和当前约束。
 >
-> **最后更新：** 2026-12-24
+> **最后更新：** 2026-12-26
 > **产品版本：** 2.2.1
 
 ---
@@ -30,7 +30,8 @@ YFrame 是 **Windows 桌面开发者工具平台**：
 - 插件零编译依赖主程序；
 - 自带工具箱、日志、性能监控、主题、双语、热键、托盘；
 - 具备 Pack 增量/全量包、Update 自动更新、Installer 安装器完整链路；
-- 配套自建后端 YServer，提供登录会话、硬件档案、设备最后使用用户、用户工作流和管理员控制台。
+- 配套自建后端 YServer，提供登录会话、硬件档案、设备最后使用用户、用户工作流和管理员控制台；
+- 界面采用以 MVVM 为主的结构：登录、更新、主窗口认证与工作流同步在 ViewModel/服务层，View code-behind 只保留窗口、动画、画布、拖拽等纯界面行为。
 
 **路径：**
 
@@ -82,20 +83,21 @@ base.OnStartup
   → 创建 app.startup Span
   → ApplyPendingUpdaterAsync()
   → ApplySavedTheme()
-  → UpdateService.CheckAsync()
+  → 构建 DI 容器
+  → IStartupUpdateService.CheckForUpdatesAsync()
        ├─ 本地 == 远端 current：继续
        ├─ 本地 == 远端 previous：UpdatePromptWindow（增量优先）
        ├─ 本地 < current 的其他版本：UpdatePromptWindow（全量）
        ├─ 本地 > current：不提示、不降级
+       ├─ 用户跳过：记录 UpdateSkip 后继续
        └─ 网络失败/无可用包：继续
-  → 构建 DI 容器
-  → 初始化插件兼容入口（YF_Messenger.Instance）
   → 解析 MainWindow
   → Show（默认离线可用，不等待登录）
-  → 后台读取 %LocalAppData%\YFrame\auth.dat
+  → MainWindowViewModel.TryAutoLoginAsync()
+       → 后台读取 %LocalAppData%\YFrame\auth.dat
        ├─ 无 Token/本地已过期：保持离线
        ├─ 有 Token：调用 YServer GET /api/v1/auth/me 校验
-       │    ├─ 有效：更新 AuthSession 和主窗口右上角登录状态，并下载该用户工作流替换本地
+       │    ├─ 有效：更新 AuthSession 和主窗口登录状态，并下载该用户工作流替换本地
        │    └─ 401：清理本地 Token，保持离线
        └─ 网络异常：保留 Token，保持离线，不弹登录窗口
 ```
@@ -275,6 +277,10 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 | `DiskSpeedTestService` | 指定卷 32MB 顺序读写测速 |
 | `UpdateRunner` | 下载、校验、备份、替换、删除、重启 |
 | `UpdateLogger` | `Log/Update/yyyy-MM-dd.log` |
+| `LoginViewModel` | 登录输入校验、调用认证接口、自动登录 Token 保存和错误映射 |
+| `CheckUpdateViewModel` | 版本检查状态、更新按钮和更新器启动 |
+| `StartupUpdateService` | 启动阶段版本检查、更新提示和跳过记录 |
+| 服务接口 | `IAuthApiService`、`IWorkflowApiService`、`IUpdateService`、`IHardwareInfoService`、`IHardwareReportService`、`IAuthTokenStore`、`IAuthSessionService` 等由 DI 注入，ViewModel 不直接调用静态入口 |
 
 ---
 
@@ -390,7 +396,7 @@ YFrame/bin/Debug/net8.0-windows/plugins/{PluginName}
 - 登录窗口不显示服务器地址，只显示用户名、密码、自动登录复选框和错误提示；
 - 登录窗口为自定义无边框圆角卡片（主题画刷、独立阴影层、居中于主窗口）；退出登录确认和成功提示使用 `View/ThemedDialogWindow.xaml`，不使用原生 `MessageBox`；
 - 启动后在后台读取 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），有 Token 时调用 `GET /api/v1/auth/me` 静默校验；成功后更新会话和右上角状态，失败或网络异常保持离线且不弹窗；
-- 登录窗口通过 `Service/Auth/AuthApiService.cs` 调用 `POST /api/v1/auth/login`，成功后按“自动登录”复选框保存或清理 Token；
+- 登录窗口通过 `LoginViewModel` 调用注入的 `IAuthApiService`，成功后按“自动登录”复选框保存或清理 Token；
 - 登录和自动登录只做身份校验与工作流同步，不修改 `device` 表；
 - 登录接口失败统一提示，客户端不记录密码；Token 只在内存、DPAPI 文件和 Authorization 请求头中使用；
 - 服务端 Token 固定在签发后 30 天过期；校验不延长有效期；
@@ -684,6 +690,7 @@ YFrame/
 8. 更新器不能在运行时覆盖自身；使用 `YFrame.update.new.exe` pending 机制。
 9. 删除备份只在更新成功后执行；失败要保留。
 10. 新增交付项目后，更新 `.sln`、README、AGENTS 和对应发布配置。
+11. 业务逻辑、服务调用和持久化优先放入 ViewModel/服务层；View code-behind 只处理窗口、动画、画布、拖拽、焦点和 DPI 等纯界面行为。
 
 ---
 
@@ -705,6 +712,7 @@ YFrame/
 - 自动登录 Token 保存在 `%LocalAppData%\YFrame\auth.dat`（DPAPI CurrentUser），服务端 Token 固定 30 天过期，客户端启动后静默调用 `/api/v1/auth/me` 校验；
 - 登录密码只在登录请求期间以明文经网络发送，必须依赖 HTTPS；客户端和日志都不保存密码；登录接口失败统一提示，不暴露用户名是否存在；
 - 工作流上传/下载需要有效登录 Token；每个用户一份云端工作流，登录/自动登录会覆盖本地工作流，服务器无记录时保留本地；
+- 登录、更新、主窗口认证和工作流同步已迁入 ViewModel/服务层；`LoginWindow`、`CheckUpdateWindow`、`MainWindow` 不再直接调用认证、更新和工作流静态服务；
 - YServer 管理员控制台只提供当前设备快照的聚合统计，暂无历史趋势图和硬件变更记录；控制台不自动轮询，只保留手动刷新；
 - 设备最后使用用户由检测硬件成功后上报；登录/自动登录不修改 `device`；同一个用户可以对应多台设备，最后检测该设备的用户会覆盖 `device.last_user_id`。
 

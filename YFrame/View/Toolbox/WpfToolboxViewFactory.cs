@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Extensions.DependencyInjection;
 using YFrame.Model;
 using YFrame.Service.Abstractions;
 using YFrame.View.UC.Toolbox;
@@ -26,21 +27,42 @@ namespace YFrame.View.Toolbox
         // 已打开的视图缓存：ID → 视图实例（单例缓存，保留状态）
         private readonly Dictionary<string, UserControl> _viewCache = new();
 
+        // 依赖注入容器，用于解析工具箱 ViewModel
+        private readonly IServiceProvider _serviceProvider;
+
         /// <summary>
-        /// 构造函数：注册全部内置工具
+        /// 构造函数：注册全部内置工具，ViewModel 从 DI 容器解析。
         /// </summary>
-        public WpfToolboxViewFactory()
+        /// <param name="serviceProvider">依赖注入容器。</param>
+        public WpfToolboxViewFactory(IServiceProvider serviceProvider)
         {
+            _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+
             RegisterTool("color-picker", GetString("key_Toolbox_ColorPicker"), GetString("key_Toolbox_ColorPickerDesc"),
-                () => new ColorPickerTool { DataContext = new ColorPickerToolViewModel() });
+                () => new ColorPickerTool
+                {
+                    DataContext = _serviceProvider.GetRequiredService<ColorPickerToolViewModel>()
+                });
             RegisterTool("regex-tester", GetString("key_Toolbox_RegexTester"), GetString("key_Toolbox_RegexTesterDesc"),
-                () => new RegexTesterTool { DataContext = new RegexTesterToolViewModel() });
+                () => new RegexTesterTool
+                {
+                    DataContext = _serviceProvider.GetRequiredService<RegexTesterToolViewModel>()
+                });
             RegisterTool("md5-compare", GetString("key_Toolbox_Md5Compare"), GetString("key_Toolbox_Md5CompareDesc"),
-                () => new Md5CompareTool { DataContext = new Md5CompareToolViewModel() });
+                () => new Md5CompareTool
+                {
+                    DataContext = _serviceProvider.GetRequiredService<Md5CompareToolViewModel>()
+                });
             RegisterTool("hardware-info", GetString("key_Toolbox_Hardware"), GetString("key_Toolbox_HardwareDesc"),
-                () => new HardwareInfoTool { DataContext = new HardwareInfoToolViewModel() });
+                () => new HardwareInfoTool
+                {
+                    DataContext = _serviceProvider.GetRequiredService<HardwareInfoToolViewModel>()
+                });
             RegisterTool("keyboard-macro", GetString("key_Toolbox_KeyboardMacro"), GetString("key_Toolbox_KeyboardMacroDesc"),
-                () => new BlockProgrammingTool { DataContext = new BlockProgrammingViewModel() });
+                () => new BlockProgrammingTool
+                {
+                    DataContext = _serviceProvider.GetRequiredService<BlockProgrammingViewModel>()
+                });
         }
 
         /// <summary>

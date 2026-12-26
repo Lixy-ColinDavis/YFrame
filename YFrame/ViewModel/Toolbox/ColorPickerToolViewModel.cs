@@ -5,8 +5,8 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 using YF_Manager;
+using YFrame.Service.Abstractions;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -17,6 +17,11 @@ namespace YFrame.ViewModel.Toolbox
     /// </summary>
     public class ColorPickerToolViewModel : ViewModelBase
     {
+        private readonly IResourceService _resource;
+        private readonly IFileDialogService _fileDialog;
+        private readonly IClipboardService _clipboard;
+        private readonly IDialogService _dialog;
+
         /// <summary>
         /// 历史取色记录项
         /// </summary>
@@ -149,8 +154,22 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         public ICommand ClearHistoryCommand { get; }
 
-        public ColorPickerToolViewModel()
+        /// <summary>创建取色器 ViewModel。</summary>
+        /// <param name="resource">本地化资源服务。</param>
+        /// <param name="fileDialog">文件选择服务。</param>
+        /// <param name="clipboard">剪贴板服务。</param>
+        /// <param name="dialog">对话框服务。</param>
+        public ColorPickerToolViewModel(
+            IResourceService resource,
+            IFileDialogService fileDialog,
+            IClipboardService clipboard,
+            IDialogService dialog)
         {
+            _resource = resource ?? throw new ArgumentNullException(nameof(resource));
+            _fileDialog = fileDialog ?? throw new ArgumentNullException(nameof(fileDialog));
+            _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
+            _dialog = dialog ?? throw new ArgumentNullException(nameof(dialog));
+
             StartPickCommand = new YF_RelayCommand(StartPick, () => !IsPicking);
             LoadImageCommand = new YF_RelayCommand(LoadImageFromDialog, () => !IsPicking);
             CopyHexCommand = new YF_RelayCommand(() => CopyToClipboard(HexText));
@@ -246,17 +265,13 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         private void LoadImageFromDialog()
         {
-            var dialog = new OpenFileDialog
-            {
-                Title = GetLanguageString("key_Toolbox_LoadImageDialogTitle", "选择要取色的图片"),
-                Filter = GetLanguageString("key_Toolbox_ImageFilter",
-                    "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|所有文件|*.*"),
-                CheckFileExists = true,
-                Multiselect = false
-            };
-
-            if (dialog.ShowDialog() == true)
-                LoadImage(dialog.FileName);
+            string title = GetLanguageString("key_Toolbox_LoadImageDialogTitle", "选择要取色的图片");
+            string filter = GetLanguageString(
+                "key_Toolbox_ImageFilter",
+                "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|所有文件|*.*");
+            string? path = _fileDialog.ShowOpenFile(title, filter);
+            if (path is not null)
+                LoadImage(path);
         }
 
         /// <summary>
@@ -290,13 +305,11 @@ namespace YFrame.ViewModel.Toolbox
             catch (Exception ex)
             {
                 YF_Manager_Main.logger?.ErrorInfo("ColorPickerTool", "加载图片失败 " + ex.Message);
-                MessageBox.Show(
+                _dialog.ShowError(
+                    "取色器",
                     string.Format(
                         GetLanguageString("key_Toolbox_LoadImageFailed", "加载图片失败：{0}"),
-                        ex.Message),
-                    "取色器",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                        ex.Message));
             }
         }
 
@@ -305,9 +318,9 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         /// <param name="key">资源键</param>
         /// <param name="fallback">缺失时的回退文本</param>
-        private static string GetLanguageString(string key, string fallback)
+        private string GetLanguageString(string key, string fallback)
         {
-            return Application.Current?.TryFindResource(key) as string ?? fallback;
+            return _resource.TryGetString(key) ?? fallback;
         }
 
         /// <summary>
@@ -353,11 +366,11 @@ namespace YFrame.ViewModel.Toolbox
         /// 将文本写入剪贴板
         /// </summary>
         /// <param name="text">要复制的文本</param>
-        private static void CopyToClipboard(string text)
+        private void CopyToClipboard(string text)
         {
             try
             {
-                Clipboard.SetText(text);
+                _clipboard.SetText(text);
             }
             catch (Exception ex)
             {

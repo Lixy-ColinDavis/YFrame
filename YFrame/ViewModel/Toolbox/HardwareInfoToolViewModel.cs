@@ -10,7 +10,7 @@ using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
 using YFrame.Service;
-using YFrame.Service.Hardware;
+using YFrame.Service.Abstractions;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -21,13 +21,16 @@ namespace YFrame.ViewModel.Toolbox
     /// </summary>
     public class HardwareInfoToolViewModel : ViewModelBase
     {
+        private readonly IResourceService _resource;
+        private readonly IHardwareInfoService _hardwareInfoService;
+        private readonly IHardwareReportService _hardwareReportService;
+        private readonly IClipboardService _clipboard;
+
         /// <summary>从当前语言资源读取字符串</summary>
-        private static string R(string key)
-            => Application.Current?.TryFindResource(key) as string ?? key;
+        private string R(string key) => _resource.GetString(key);
 
         /// <summary>从当前语言资源读取并格式化字符串</summary>
-        private static string RF(string key, params object[] args)
-            => string.Format(R(key), args);
+        private string RF(string key, params object[] args) => _resource.Format(key, args);
 
         private bool _isLoading;
         private string _statusText = string.Empty;
@@ -237,10 +240,23 @@ namespace YFrame.ViewModel.Toolbox
         public YF_RelayCommand<DiskDisplayItem> TestDiskSpeedCommand { get; }
 
         /// <summary>
-        /// 构造时立即异步读取一次硬件信息
+        /// 构造时立即异步读取一次硬件信息。
         /// </summary>
-        public HardwareInfoToolViewModel()
+        /// <param name="resource">本地化资源服务。</param>
+        /// <param name="hardwareInfoService">硬件信息读取服务。</param>
+        /// <param name="hardwareReportService">硬件上报服务。</param>
+        /// <param name="clipboard">剪贴板服务。</param>
+        public HardwareInfoToolViewModel(
+            IResourceService resource,
+            IHardwareInfoService hardwareInfoService,
+            IHardwareReportService hardwareReportService,
+            IClipboardService clipboard)
         {
+            _resource = resource ?? throw new ArgumentNullException(nameof(resource));
+            _hardwareInfoService = hardwareInfoService ?? throw new ArgumentNullException(nameof(hardwareInfoService));
+            _hardwareReportService = hardwareReportService ?? throw new ArgumentNullException(nameof(hardwareReportService));
+            _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
+
             RefreshCommand = new YF_RelayCommand(() => _ = LoadAsync());
             CopyCommand = new YF_RelayCommand(CopySummary);
             TestOutputCommand = new YF_RelayCommand(() => _ = TestOutputAsync());
@@ -261,12 +277,12 @@ namespace YFrame.ViewModel.Toolbox
 
             try
             {
-                HardwareInfoSnapshot snapshot = await Task.Run(HardwareInfoService.Load);
+                HardwareInfoSnapshot snapshot = await Task.Run(_hardwareInfoService.Load);
                 Apply(snapshot);
                 StatusText = RF("key_Hardware_Updated", DateTime.Now.ToString("HH:mm:ss"));
 
                 // 后台上报到 YServer；上传失败不能影响本地硬件页面
-                _ = HardwareReportService.UploadAsync(snapshot);
+                _ = _hardwareReportService.UploadAsync(snapshot);
             }
             catch
             {
@@ -413,7 +429,7 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         /// <param name="devices">设备名称列表</param>
         /// <returns>界面显示文本</returns>
-        private static string FormatAudioList(IReadOnlyList<string> devices)
+        private string FormatAudioList(IReadOnlyList<string> devices)
         {
             if (devices.Count == 0) return R("key_Hardware_NoAudio");
             string text = string.Join(" / ", devices.Take(2));
@@ -581,7 +597,7 @@ namespace YFrame.ViewModel.Toolbox
                 sb.AppendLine($"  {R("key_Hardware_Output")}: {AudioOutputText}");
                 sb.AppendLine($"  {R("key_Hardware_Input")}: {AudioInputText}");
 
-                Clipboard.SetText(sb.ToString());
+                _clipboard.SetText(sb.ToString());
                 StatusText = R("key_Hardware_Copied");
             }
             catch

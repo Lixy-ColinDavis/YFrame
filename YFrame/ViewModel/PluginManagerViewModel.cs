@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using YF_Manager;
+using YFrame.Service.Abstractions;
 using YF_Model = YFrame.Model;
 
 namespace YFrame.ViewModel
@@ -19,6 +20,9 @@ namespace YFrame.ViewModel
         #region 依赖服务
 
         private readonly Service.PluginManagerService _service;
+        private readonly IResourceService _resource;
+        private readonly IUiDispatcher _uiDispatcher;
+        private readonly IDialogService _dialogService;
 
         #endregion
 
@@ -27,24 +31,20 @@ namespace YFrame.ViewModel
         /// <summary>
         /// 从当前语言资源字典获取翻译字符串
         /// </summary>
-        private static string R(string key) => Application.Current?.TryFindResource(key) as string ?? key;
+        private string R(string key) => _resource.GetString(key);
 
         /// <summary>
         /// 带格式参数的资源字符串
         /// </summary>
-        private static string RF(string key, params object[] args)
-        {
-            var fmt = Application.Current?.TryFindResource(key) as string ?? key;
-            return string.Format(fmt, args);
-        }
+        private string RF(string key, params object[] args) => _resource.Format(key, args);
 
         /// <summary>
         /// 从当前主题资源取状态色，取不到时使用后备色
         /// </summary>
         /// <param name="key">主题资源键（如 SuccessBrush）</param>
         /// <param name="fallback">资源缺失时的后备画刷</param>
-        private static Brush B(string key, Brush fallback)
-            => Application.Current?.TryFindResource(key) as Brush ?? fallback;
+        private Brush B(string key, Brush fallback)
+            => _resource.GetResource<Brush>(key) ?? fallback;
 
         #endregion
 
@@ -197,10 +197,20 @@ namespace YFrame.ViewModel
         /// <summary>
         /// 创建插件管理器 ViewModel。
         /// </summary>
-        /// <param name="service">插件管理服务</param>
-        public PluginManagerViewModel(Service.PluginManagerService service)
+        /// <param name="service">插件管理服务。</param>
+        /// <param name="resource">本地化与主题资源服务。</param>
+        /// <param name="uiDispatcher">UI 线程调度服务。</param>
+        /// <param name="dialogService">对话框服务。</param>
+        public PluginManagerViewModel(
+            Service.PluginManagerService service,
+            IResourceService resource,
+            IUiDispatcher uiDispatcher,
+            IDialogService dialogService)
         {
             _service = service ?? throw new ArgumentNullException(nameof(service));
+            _resource = resource ?? throw new ArgumentNullException(nameof(resource));
+            _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
+            _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
             var savedUrl = Config.PluginManagerServerURL;
             var savedPort = Config.PluginServerPort;
             ServerURL = _service.BuildFullUrl(savedUrl, savedPort);
@@ -319,7 +329,7 @@ namespace YFrame.ViewModel
 
             var progress = new Progress<int>(p =>
             {
-                Application.Current.Dispatcher.InvokeAsync(() => pluginInfo.DownloadProgress = p);
+                _uiDispatcher.InvokeAsync(() => pluginInfo.DownloadProgress = p);
             });
 
             try
@@ -342,7 +352,7 @@ namespace YFrame.ViewModel
                         pluginInfo.FolderName, progress, pluginInfo.Cts.Token);
                 }
 
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await _uiDispatcher.InvokeAsync(() =>
                 {
                     pluginInfo.IsDownloading = false;
                     pluginInfo.IsInstalled = true;
@@ -352,7 +362,7 @@ namespace YFrame.ViewModel
             }
             catch (OperationCanceledException)
             {
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await _uiDispatcher.InvokeAsync(() =>
                 {
                     pluginInfo.IsDownloading = false;
                     pluginInfo.DownloadProgress = 0;
@@ -361,15 +371,14 @@ namespace YFrame.ViewModel
             }
             catch (Exception ex)
             {
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await _uiDispatcher.InvokeAsync(() =>
                 {
                     pluginInfo.IsDownloading = false;
                     pluginInfo.DownloadProgress = 0;
                     DownloadStatusText = RF("key_PluginManager_DownloadFailed", ex.Message);
-                    MessageBox.Show(
-                        RF("key_PluginManager_DownloadFailed", ex.Message),
+                    _dialogService.ShowError(
                         R("key_PluginManager_Title"),
-                        MessageBoxButton.OK, MessageBoxImage.Error);
+                        RF("key_PluginManager_DownloadFailed", ex.Message));
                 });
             }
             finally

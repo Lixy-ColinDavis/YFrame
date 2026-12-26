@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using YF_Manager;
@@ -7,6 +8,8 @@ using System.IO;
 using YFrame.Model;
 using YFrame.Service;
 using YFrame.Service.Abstractions;
+using YFrame.Service.Auth;
+using YFrame.Service.Workflow;
 using YFrame.ViewModel;
 
 namespace YFrame
@@ -33,6 +36,31 @@ namespace YFrame
 
         /// <summary>状态栏子 ViewModel。</summary>
         public StatusBarViewModel StatusBar { get; private set; } = null!;
+
+        private string _loginEntryText = string.Empty;
+        private string _loginEntryToolTip = string.Empty;
+        private Visibility _uploadWorkflowVisibility = Visibility.Collapsed;
+
+        /// <summary>菜单栏登录入口显示文本。</summary>
+        public string LoginEntryText
+        {
+            get => _loginEntryText;
+            private set => SetProperty(ref _loginEntryText, value);
+        }
+
+        /// <summary>菜单栏登录入口提示文本。</summary>
+        public string LoginEntryToolTip
+        {
+            get => _loginEntryToolTip;
+            private set => SetProperty(ref _loginEntryToolTip, value);
+        }
+
+        /// <summary>工作流上传按钮可见性。</summary>
+        public Visibility UploadWorkflowVisibility
+        {
+            get => _uploadWorkflowVisibility;
+            private set => SetProperty(ref _uploadWorkflowVisibility, value);
+        }
 
         #endregion
 
@@ -64,6 +92,9 @@ namespace YFrame
         public ICommand ToggleFullScreenCommand { get; set; } = null!;           // 全屏切换事件
         public ICommand SelectToolCommand { get; set; } = null!;                // 打开工具箱工具事件（参数为工具ID）
         public ICommand CloseToolCommand { get; set; } = null!;                 // 关闭工具箱工具事件
+        public ICommand LoginEntryCommand { get; set; } = null!;                // 登录/退出登录入口事件
+        public ICommand UploadWorkflowCommand { get; set; } = null!;            // 上传当前工作流事件
+        public ICommand LogoutCommand { get; set; } = null!;                    // 退出登录菜单事件
 
         #endregion
 
@@ -94,6 +125,13 @@ namespace YFrame
         private YF_FileHelper _fileHelper = null!;
         private IUiDispatcher _uiDispatcher = null!;
         private IWindowService _windowService = null!;
+        private IAuthApiService _authService = null!;
+        private IWorkflowApiService _workflowService = null!;
+        private IAuthTokenStore _tokenStore = null!;
+        private IAuthSessionService _sessionService = null!;
+        private IDialogService _dialogService = null!;
+        private IResourceService _resource = null!;
+        private bool _isWorkflowUploading;
 
         /// <summary>
         /// 创建主窗口 ViewModel，依赖全部通过构造函数注入。
@@ -109,7 +147,13 @@ namespace YFrame
             YF_FileHelper fileHelper,
             IToolboxCatalog toolboxService,
             IUiDispatcher uiDispatcher,
-            IWindowService windowService)
+            IWindowService windowService,
+            IAuthApiService authService,
+            IWorkflowApiService workflowService,
+            IAuthTokenStore tokenStore,
+            IAuthSessionService sessionService,
+            IDialogService dialogService,
+            IResourceService resource)
         {
             _logger = logger;
             _logService = logService;
@@ -121,6 +165,12 @@ namespace YFrame
             _fileHelper = fileHelper;
             _uiDispatcher = uiDispatcher;
             _windowService = windowService;
+            _authService = authService;
+            _workflowService = workflowService;
+            _tokenStore = tokenStore;
+            _sessionService = sessionService;
+            _dialogService = dialogService;
+            _resource = resource;
 
             PluginList = new PluginListViewModel(pluginService, pluginCatalog, logger);
             PluginList.PluginSelected += OnPluginSelected;
@@ -128,6 +178,16 @@ namespace YFrame
             Toolbox.ToolOpened += () => Shell.ActiveLeftPanel = 1;
             StatusBar = new StatusBarViewModel(logService);
             Shell = new ShellLayoutViewModel(hotkeyService, windowService, logger);
+            Shell.PropertyChanged += (_, e) =>
+            {
+                if (string.IsNullOrEmpty(e.PropertyName)
+                    || e.PropertyName == nameof(ShellLayoutViewModel.IsWorkflowActive))
+                {
+                    ApplyAuthSession(_sessionService.Current);
+                }
+            };
+
+            ApplyAuthSession(_sessionService.Current);
         }
 
         /// <summary>插件选中后关闭工具/流程画布并显示插件。</summary>
@@ -340,11 +400,272 @@ namespace YFrame
                 // ===== 工具箱工具 =====
                 SelectToolCommand = new YF_RelayCommand<string>(toolId => SelectTool(toolId));
                 CloseToolCommand = new YF_RelayCommand(() => CloseTool());
+
+                // ===== YServer 认证与工作流同步 =====
+                LoginEntryCommand = new YF_RelayCommand(() => _ = LoginEntryAsync());
+                UploadWorkflowCommand = new YF_RelayCommand(() => _ = UploadWorkflowAsync());
+                LogoutCommand = new YF_RelayCommand(() => _ = LogoutAsync());
             }
             catch (Exception ex)
             {
                 _logger.ErrorInfo("InitCommond", ex.Message);
             }
+        }
+
+        #endregion
+
+        #region 认证与工作流同步
+
+        /// <summary>
+        /// 启动后静默尝试自动登录：读取本地 Token，校验成功后更新会话并同步工作流。
+        /// 网络异常或 YServer 不可用时保持离线，不清除本地 Token。
+        /// </summary>
+        public async Task TryAutoLoginAsync()
+        {
+            StoredAuthToken stored = _tokenStore.Load();
+            if (string.IsNullOrWhiteSpace(stored.Token) || _sessionService.Current is not null)
+                return;
+
+            if (stored.ExpiresAt is DateTimeOffset expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+            {
+                _tokenStore.Clear();
+                return;
+            }
+
+            try
+            {
+                AuthSession? session = await _authService.ValidateTokenAsync(stored.Token);
+                if (_sessionService.Current is not null)
+                    return;
+
+                StoredAuthToken latestStored = _tokenStore.Load();
+                if (!string.Equals(latestStored.Token, stored.Token, StringComparison.Ordinal))
+                    return;
+
+                if (session is null)
+                {
+                    _tokenStore.Clear();
+                    return;
+                }
+
+                _tokenStore.Save(new StoredAuthToken
+                {
+                    Token = session.Token,
+                    Username = session.Username,
+                    ExpiresAt = session.ExpiresAt
+                });
+                _sessionService.Current = session;
+                ApplyAuthSession(session);
+
+                // 自动登录只同步云端工作流；device.last_user_id 只在检测硬件时写入。
+                await SyncWorkflowFromServerAsync(session);
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorInfo("AutoLogin", ex.Message);
+            }
+        }
+
+        /// <summary>菜单栏登录入口：离线时打开登录窗口，已登录时执行退出登录。</summary>
+        private async Task LoginEntryAsync()
+        {
+            if (_sessionService.Current is not null)
+            {
+                await LogoutAsync();
+                return;
+            }
+
+            AuthSession? session = _windowService.ShowLoginDialog();
+            if (session is null)
+                return;
+
+            _sessionService.Current = session;
+            ApplyAuthSession(session);
+
+            // 登录只同步云端工作流；device.last_user_id 只在检测硬件时写入。
+            await SyncWorkflowFromServerAsync(session);
+        }
+
+        /// <summary>上传当前完整工作流。</summary>
+        private async Task UploadWorkflowAsync()
+        {
+            if (_isWorkflowUploading)
+                return;
+
+            if (_sessionService.Current is not { } session)
+                return;
+
+            if (!Shell.IsWorkflowActive)
+                return;
+
+            _isWorkflowUploading = true;
+            try
+            {
+                string workflowJson = WorkflowBoard.ExportJson();
+                WorkflowBoard.SaveStatus = _resource.GetString("key_WorkflowUploading");
+
+                WorkflowSyncResult result = await _workflowService.UploadAsync(
+                    session.Token,
+                    workflowJson);
+
+                // 上传期间登录状态可能已经切换，避免旧会话结果覆盖当前界面。
+                if (!ReferenceEquals(_sessionService.Current, session))
+                    return;
+
+                if (result.Success)
+                {
+                    WorkflowBoard.SaveStatus =
+                        $"{_resource.GetString("key_WorkflowUploadSuccess")} {DateTime.Now:HH:mm:ss}";
+                }
+                else
+                {
+                    WorkflowBoard.SaveStatus = FormatWorkflowError(
+                        result.Error,
+                        _resource.GetString("key_WorkflowUploadFailed"));
+                    _logger.ErrorInfo(
+                        "WorkflowSync",
+                        $"上传失败：{result.Error} {result.Detail}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorInfo("WorkflowSync", "上传异常：" + ex.Message);
+                if (ReferenceEquals(_sessionService.Current, session))
+                {
+                    WorkflowBoard.SaveStatus = _resource.GetString("key_WorkflowUploadFailed");
+                }
+            }
+            finally
+            {
+                _isWorkflowUploading = false;
+            }
+        }
+
+        /// <summary>登录或自动登录成功后，从 YServer 下载当前用户工作流并替换本地工作流。</summary>
+        /// <param name="session">刚刚登录成功的会话。</param>
+        public async Task SyncWorkflowFromServerAsync(AuthSession session)
+        {
+            WorkflowBoard.SaveStatus = _resource.GetString("key_WorkflowSyncing");
+            WorkflowSyncResult result = await _workflowService.DownloadAsync(session.Token);
+
+            // 下载期间可能已经切换账号或退出登录，旧会话结果不能覆盖当前界面。
+            if (!ReferenceEquals(_sessionService.Current, session))
+                return;
+
+            if (!result.Success)
+            {
+                WorkflowBoard.SaveStatus = FormatWorkflowError(
+                    result.Error,
+                    _resource.GetString("key_WorkflowSyncFailed"));
+                _logger.ErrorInfo(
+                    "WorkflowSync",
+                    $"下载失败：{result.Error} {result.Detail}");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(result.Json))
+            {
+                // 服务器没有该用户的工作流时保留本地数据。
+                WorkflowBoard.SaveStatus = _resource.GetString("key_WorkflowServerEmpty");
+                return;
+            }
+
+            if (WorkflowBoard.ReplaceWithJson(result.Json))
+            {
+                WorkflowBoard.SaveStatus =
+                    $"{_resource.GetString("key_WorkflowSyncSuccess")} {DateTime.Now:HH:mm:ss}";
+            }
+            else
+            {
+                WorkflowBoard.SaveStatus = _resource.GetString("key_WorkflowSyncFailed");
+            }
+        }
+
+        /// <summary>把工作流同步错误分类转换为本地化提示。</summary>
+        /// <param name="error">错误分类。</param>
+        /// <param name="prefix">操作前缀。</param>
+        /// <returns>可显示的状态文本。</returns>
+        private string FormatWorkflowError(WorkflowSyncError error, string prefix)
+        {
+            string detail = error switch
+            {
+                WorkflowSyncError.Unauthorized => _resource.GetString("key_WorkflowUnauthorized"),
+                WorkflowSyncError.Network => _resource.GetString("key_LoginNetworkError"),
+                WorkflowSyncError.InvalidServerUrl => _resource.GetString("key_LoginServerInvalid"),
+                _ => _resource.GetString("key_WorkflowServerError")
+            };
+
+            return $"{prefix}：{detail}";
+        }
+
+        /// <summary>退出当前登录账号。</summary>
+        private async Task LogoutAsync()
+        {
+            if (_sessionService.Current is null)
+                return;
+
+            if (!_dialogService.Confirm(
+                    _resource.GetString("key_Logout"),
+                    _resource.GetString("key_LogoutConfirm"),
+                    _resource.GetString("key_Logout")))
+            {
+                return;
+            }
+
+            string? token = _sessionService.Current.Token;
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                await _authService.LogoutAsync(token);
+            }
+
+            _tokenStore.Clear();
+            _sessionService.Current = null;
+            ApplyAuthSession(null);
+
+            _dialogService.ShowInfo(
+                _resource.GetString("key_Logout"),
+                _resource.GetString("key_LogoutDone"));
+        }
+
+        /// <summary>删除指定工作流前显示确认对话框。</summary>
+        /// <param name="flow">待删除的流程。</param>
+        public Task DeleteWorkflowAsync(WorkflowDefinition flow)
+        {
+            if (flow is null)
+                return Task.CompletedTask;
+
+            bool confirmed = _dialogService.Confirm(
+                "删除流程",
+                $"确定删除流程“{flow.Name}”吗？该操作不可恢复。",
+                "删除");
+
+            if (confirmed)
+            {
+                WorkflowBoard.DeleteWorkflow(flow);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        /// <summary>根据当前会话刷新登录入口、上传按钮状态。</summary>
+        /// <param name="session">当前会话；null 表示离线。</param>
+        private void ApplyAuthSession(AuthSession? session)
+        {
+            if (session is null)
+            {
+                LoginEntryText = _resource.GetString("key_LoginButton");
+                LoginEntryToolTip = _resource.GetString("key_LoginButton");
+            }
+            else
+            {
+                LoginEntryText = $"👤 {session.Username}";
+                LoginEntryToolTip = _resource.GetString("key_Logout");
+            }
+
+            UploadWorkflowVisibility =
+                session is not null && Shell.IsWorkflowActive
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
         }
 
         #endregion

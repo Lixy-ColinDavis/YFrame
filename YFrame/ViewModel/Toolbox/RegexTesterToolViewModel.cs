@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using YF_Manager;
+using YFrame.Service.Abstractions;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -12,12 +13,14 @@ namespace YFrame.ViewModel.Toolbox
     /// </summary>
     public class RegexTesterToolViewModel : ViewModelBase
     {
+        private readonly IResourceService _resource;
+
         /// <summary>
         /// 从当前语言资源字典获取字符串
         /// </summary>
         /// <param name="key">资源键</param>
         /// <returns>本地化字符串</returns>
-        private static string R(string key) => Application.Current?.TryFindResource(key) as string ?? key;
+        private string R(string key) => _resource.GetString(key);
 
         /// <summary>
         /// 带格式参数的语言资源字符串
@@ -25,8 +28,7 @@ namespace YFrame.ViewModel.Toolbox
         /// <param name="key">资源键</param>
         /// <param name="args">格式化参数</param>
         /// <returns>本地化并格式化后的字符串</returns>
-        private static string RF(string key, params object[] args)
-            => string.Format(Application.Current?.TryFindResource(key) as string ?? key, args);
+        private string RF(string key, params object[] args) => _resource.Format(key, args);
         private string _pattern = string.Empty;
 
         /// <summary>
@@ -137,8 +139,11 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         public ICommand ClearCommand { get; }
 
-        public RegexTesterToolViewModel()
+        /// <summary>创建正则测试工具 ViewModel。</summary>
+        /// <param name="resource">本地化资源服务。</param>
+        public RegexTesterToolViewModel(IResourceService resource)
         {
+            _resource = resource ?? throw new System.ArgumentNullException(nameof(resource));
             TestCommand = new YF_RelayCommand(ExecuteTest);
             ClearCommand = new YF_RelayCommand(Clear);
             _statusText = R("key_Toolbox_RegexInit");

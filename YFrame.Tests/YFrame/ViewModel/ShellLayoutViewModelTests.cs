@@ -2,6 +2,7 @@ using System.Windows;
 using Xunit;
 using YF_Manager;
 using YFrame.Service.Abstractions;
+using YFrame.Service.Auth;
 using YFrame.ViewModel;
 
 namespace YFrame.Tests.YFrame.ViewModel
@@ -114,6 +115,8 @@ namespace YFrame.Tests.YFrame.ViewModel
             public void ShowDialog(Window window) { }
             public void ShowAboutDialog() { }
             public void ShowCheckUpdateDialog() { }
+            public AuthSession? ShowLoginDialog() => null;
+            public bool ShowUpdatePrompt(string localVersion, string newVersion) => false;
             public void ShowPluginManagerDialog() { }
             public void DragWindow(DependencyObject source) { }
             public string? FindResourceString(string key) => null;

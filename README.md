@@ -171,7 +171,7 @@ YFrame 与 YServer 的协作方向：
 | 层面 | 技术 |
 |---|---|
 | 运行时 | `.NET 8.0-windows`、C#、WPF |
-| 架构 | MVVM、DI、Castle DynamicProxy AOP、Mediator |
+| 架构 | MVVM（业务逻辑在 ViewModel/服务层，View 保留纯界面行为）、DI、Castle DynamicProxy AOP、Mediator |
 | UI | 原生 WPF、XAML `DynamicResource`、自绘 `Sparkline` / `VerticalText` |
 | 配置 | `Config/config.conf` 键值配置 + `System.Text.Json` |
 | 密钥 | Windows DPAPI `CurrentUser` + 安装/更新引导文件 |
@@ -256,11 +256,21 @@ YFrame 与 YServer 的协作边界：
 4. 初始化 APM OpenTelemetry；
 5. 接替 `YFrame.update.new.exe`（如果存在）；
 6. 恢复主题；
-7. 读取 `Config.Env`，请求 `YF_Version.json`；
-8. 按版本规则提示更新、跳过或继续；
-9. 构建 DI 容器；
-10. 解析主窗口、加载插件元数据、显示 Shell；
-11. 后台读取 DPAPI Token，调用 YServer `/api/v1/auth/me` 校验；成功后同步当前用户工作流，YServer 不可达时保持离线。
+7. 构建 DI 容器；
+8. 通过 `IStartupUpdateService` 读取 `Config.Env` 并请求 `YF_Version.json`，按版本规则提示更新、跳过或继续；
+9. 解析主窗口、加载插件元数据、显示 Shell；
+10. `MainWindowViewModel.TryAutoLoginAsync` 后台读取 DPAPI Token，调用 YServer `/api/v1/auth/me` 校验；成功后同步当前用户工作流，YServer 不可达时保持离线。
+
+### 3.5 MVVM 落地边界
+
+当前 YFrame 的 MVVM 目标不是“删除所有 code-behind”，而是把业务流程、服务调用和状态持久化放到 ViewModel 或服务层，View 只保留纯界面行为：
+
+- 登录流程在 `LoginViewModel`；`LoginWindow` 只负责密码框、焦点、关闭对话框；
+- 版本检查在 `CheckUpdateViewModel`；`CheckUpdateWindow` 只负责加载和关闭；
+- 主窗口的登录、退出、工作流上传/下载和会话状态在 `MainWindowViewModel`；`MainWindow` 只保留窗口、标题栏、全屏、动画、拖拽和右键菜单等视图行为；
+- 启动更新检查由 `StartupUpdateService` 负责，`App` 只保留组合根、更新器接替、主题恢复、卸载和启动主窗口等应用级职责；
+- 认证、工作流、更新、硬件读取、硬件上报、Token 存储、会话、资源、剪贴板、文件选择、文件系统、应用生命周期、键盘钩子和输入模拟均通过接口注入；
+- 画布渲染、路径拾取、性能监视器自绘、插件视图创建和窗口过渡仍保留在 View 层，避免为追求零 code-behind 而增加脆弱的 XAML 行为代码。
 
 ---
 

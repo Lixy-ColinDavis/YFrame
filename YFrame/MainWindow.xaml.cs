@@ -10,8 +10,6 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using YF_Manager;
 using YFrame.Model;
-using YFrame.Service.Auth;
-using YFrame.Service.Workflow;
 using YFrame.ViewModel;
 using YFrame.View;
 using YFrame.View.PluginHost;
@@ -25,9 +23,6 @@ namespace YFrame
         /// 窗口圆角半径：与设计稿保持一致，全屏时改为 0
         /// </summary>
         private const double WindowCornerRadius = 14;
-
-        /// <summary>当前是否正在上传工作流，防止连续点击重复提交。</summary>
-        private bool _isWorkflowUploading;
 
         /// <summary>
         /// 标题栏显示的版本号（取自程序集版本，避免写死）
@@ -226,16 +221,12 @@ namespace YFrame
             InitializeComponent();
             DataContext = viewModel;
 
-            // 应用默认离线启动；如果 App 已经完成静默自动登录，这里同步右上角状态。
-            ApplyAuthSession(AuthSession.Current);
-
             // 性能监视器属于 View，由窗口创建，不进入 ViewModel
             PerformanceHost.Content = new PerformanceMonitor();
 
             // 插件激活只传元数据，具体 UserControl 由 View 层创建
             _pluginService.PluginActivated += OnPluginActivated;
             _viewModel.Toolbox.ToolViewChanged += OnToolViewChanged;
-            _viewModel.Shell.PropertyChanged += Shell_PropertyChanged;
             Closed += OnWindowClosed;
 
             viewModel.Init();
@@ -246,259 +237,6 @@ namespace YFrame
             // 注册 ESC 键退出全屏
             PreviewKeyDown += MainWindow_PreviewKeyDown;
         }
-
-        /// <summary>
-        /// 菜单栏最右侧登录入口：未登录时打开登录窗口，已登录时点击执行退出登录。
-        /// </summary>
-        private async void LoginEntryButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (AuthSession.Current is null)
-            {
-                await ShowLoginWindowAsync();
-                return;
-            }
-
-            await LogoutAsync();
-        }
-
-        /// <summary>
-        /// 右上角上传按钮：只有当前界面为工作任务时才能触发，上传当前完整工作流。
-        /// </summary>
-        private async void UploadWorkflowButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (_isWorkflowUploading)
-                return;
-
-            if (AuthSession.Current is not { } session)
-                return;
-
-            if (DataContext is not MainWindowViewModel viewModel || !viewModel.Shell.IsWorkflowActive)
-                return;
-
-            _isWorkflowUploading = true;
-            try
-            {
-                string workflowJson = viewModel.WorkflowBoard.ExportJson();
-                viewModel.WorkflowBoard.SaveStatus = R("key_WorkflowUploading");
-
-                WorkflowSyncResult result = await WorkflowApiService.UploadAsync(
-                    session.Token,
-                    workflowJson);
-
-                // 上传期间登录状态可能已经切换，避免旧会话结果覆盖当前界面。
-                if (!ReferenceEquals(AuthSession.Current, session))
-                    return;
-
-                if (result.Success)
-                {
-                    viewModel.WorkflowBoard.SaveStatus =
-                        $"{R("key_WorkflowUploadSuccess")} {DateTime.Now:HH:mm:ss}";
-                }
-                else
-                {
-                    viewModel.WorkflowBoard.SaveStatus =
-                        FormatWorkflowError(result.Error, R("key_WorkflowUploadFailed"));
-                    YF_Manager_Main.logger?.ErrorInfo(
-                        "WorkflowSync",
-                        $"上传失败：{result.Error} {result.Detail}");
-                }
-            }
-            catch (Exception ex)
-            {
-                YF_Manager_Main.logger?.ErrorInfo("WorkflowSync", "上传异常：" + ex.Message);
-                if (DataContext is MainWindowViewModel failedViewModel)
-                    failedViewModel.WorkflowBoard.SaveStatus = R("key_WorkflowUploadFailed");
-            }
-            finally
-            {
-                _isWorkflowUploading = false;
-            }
-        }
-
-        /// <summary>
-        /// 文件菜单里的退出登录入口。
-        /// </summary>
-        private async void LogoutMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            await LogoutAsync();
-        }
-
-        /// <summary>
-        /// 刷新右上角登录入口：离线显示“登录”，已登录显示当前用户名。
-        /// </summary>
-        /// <param name="session">当前会话；null 表示离线状态。</param>
-        public void ApplyAuthSession(AuthSession? session)
-        {
-            // 上传按钮只在“已登录且当前为工作任务”时显示。
-            UpdateUploadWorkflowButtonVisibility();
-
-            if (session is null)
-            {
-                LoginEntryButton.Content = R("key_LoginButton");
-                LoginEntryButton.ToolTip = R("key_LoginButton");
-                return;
-            }
-
-            LoginEntryButton.Content = $"👤 {session.Username}";
-            LoginEntryButton.ToolTip = R("key_Logout");
-        }
-
-        /// <summary>
-        /// 左侧面板切换时同步上传按钮可见性；只在工作任务界面显示。
-        /// </summary>
-        /// <param name="sender">ShellLayoutViewModel。</param>
-        /// <param name="e">属性变更参数。</param>
-        private void Shell_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (!string.IsNullOrEmpty(e.PropertyName)
-                && e.PropertyName != nameof(ShellLayoutViewModel.IsWorkflowActive))
-            {
-                return;
-            }
-
-            if (!Dispatcher.CheckAccess())
-            {
-                Dispatcher.BeginInvoke(new Action(UpdateUploadWorkflowButtonVisibility));
-                return;
-            }
-
-            UpdateUploadWorkflowButtonVisibility();
-        }
-
-        /// <summary>
-        /// 更新上传按钮可见性：未登录或不在工作任务界面时完全折叠，不占用工具条空间。
-        /// </summary>
-        private void UpdateUploadWorkflowButtonVisibility()
-        {
-            UploadWorkflowButton.Visibility =
-                AuthSession.Current is not null && _viewModel.Shell.IsWorkflowActive
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
-        }
-
-        /// <summary>
-        /// 打开登录弹窗；登录成功后更新当前会话、右上角状态，并下载该用户的工作流覆盖本地。
-        /// </summary>
-        private async Task ShowLoginWindowAsync()
-        {
-            StoredAuthToken stored = AuthTokenStore.Load();
-            var loginWindow = new LoginWindow(stored.Username)
-            {
-                Owner = this
-            };
-
-            if (loginWindow.ShowDialog() == true && loginWindow.Session is not null)
-            {
-                AuthSession.Current = loginWindow.Session;
-                ApplyAuthSession(loginWindow.Session);
-
-                // 登录只同步云端工作流；device.last_user_id 只在检测硬件时写入。
-                await SyncWorkflowFromServerAsync(loginWindow.Session);
-            }
-        }
-
-        /// <summary>
-        /// 登录或自动登录成功后，从 YServer 下载当前用户的工作流并替换本地工作流。
-        /// 服务器没有记录、网络失败或 JSON 无效时保留本地工作流。
-        /// </summary>
-        /// <param name="session">刚刚登录成功的会话。</param>
-        public async Task SyncWorkflowFromServerAsync(AuthSession session)
-        {
-            if (DataContext is not MainWindowViewModel viewModel)
-                return;
-
-            viewModel.WorkflowBoard.SaveStatus = R("key_WorkflowSyncing");
-            WorkflowSyncResult result = await WorkflowApiService.DownloadAsync(session.Token);
-
-            // 下载期间可能已经切换账号或退出登录，旧会话结果不能覆盖当前界面。
-            if (!ReferenceEquals(AuthSession.Current, session))
-                return;
-
-            if (!result.Success)
-            {
-                viewModel.WorkflowBoard.SaveStatus =
-                    FormatWorkflowError(result.Error, R("key_WorkflowSyncFailed"));
-                YF_Manager_Main.logger?.ErrorInfo(
-                    "WorkflowSync",
-                    $"下载失败：{result.Error} {result.Detail}");
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(result.Json))
-            {
-                // 服务器没有该用户的工作流时保留本地数据。
-                viewModel.WorkflowBoard.SaveStatus = R("key_WorkflowServerEmpty");
-                return;
-            }
-
-            if (viewModel.WorkflowBoard.ReplaceWithJson(result.Json))
-            {
-                viewModel.WorkflowBoard.SaveStatus =
-                    $"{R("key_WorkflowSyncSuccess")} {DateTime.Now:HH:mm:ss}";
-            }
-            else
-            {
-                viewModel.WorkflowBoard.SaveStatus = R("key_WorkflowSyncFailed");
-            }
-        }
-
-        /// <summary>
-        /// 将工作流同步错误分类转换为本地化提示。
-        /// </summary>
-        /// <param name="error">错误分类。</param>
-        /// <param name="prefix">操作前缀，例如“上传失败”或“同步失败”。</param>
-        /// <returns>可直接显示在保存状态中的文本。</returns>
-        private string FormatWorkflowError(WorkflowSyncError error, string prefix)
-        {
-            string detail = error switch
-            {
-                WorkflowSyncError.Unauthorized => R("key_WorkflowUnauthorized"),
-                WorkflowSyncError.Network => R("key_LoginNetworkError"),
-                WorkflowSyncError.InvalidServerUrl => R("key_LoginServerInvalid"),
-                WorkflowSyncError.Server => R("key_WorkflowServerError"),
-                _ => R("key_WorkflowServerError")
-            };
-
-            return $"{prefix}：{detail}";
-        }
-
-        /// <summary>
-        /// 退出当前登录账号：通知服务端删除 Token，清理本地 DPAPI 数据并回到离线状态。
-        /// </summary>
-        private async Task LogoutAsync()
-        {
-            if (!ThemedDialogWindow.ShowConfirm(
-                    this,
-                    R("key_Logout"),
-                    R("key_LogoutConfirm"),
-                    R("key_Logout")))
-            {
-                return;
-            }
-
-            string? token = AuthSession.Current?.Token;
-            if (!string.IsNullOrWhiteSpace(token))
-            {
-                await AuthApiService.LogoutAsync(token);
-            }
-
-            AuthTokenStore.Clear();
-            AuthSession.Current = null;
-            ApplyAuthSession(null);
-
-            ThemedDialogWindow.ShowInfo(
-                this,
-                R("key_Logout"),
-                R("key_LogoutDone"));
-        }
-
-        /// <summary>
-        /// 从应用语言资源读取字符串。
-        /// </summary>
-        /// <param name="key">资源键名。</param>
-        /// <returns>本地化文本；找不到时返回键名本身。</returns>
-        private static string R(string key)
-            => Application.Current?.TryFindResource(key) as string ?? key;
 
         /// <summary>
         /// 插件激活事件：在 View 层创建并承载插件 UserControl。
@@ -530,7 +268,6 @@ namespace YFrame
         {
             _pluginService.PluginActivated -= OnPluginActivated;
             _viewModel.Toolbox.ToolViewChanged -= OnToolViewChanged;
-            _viewModel.Shell.PropertyChanged -= Shell_PropertyChanged;
 
             // 清理全屏过渡遮罩，避免窗口关闭后残留顶层窗口或未解除的渲染订阅
             EndTransitionReveal();
@@ -1187,7 +924,7 @@ namespace YFrame
             menu.Items.Add(CreateWorkflowMenuItem("置顶", () => WorkflowBoardViewModel.MoveTop(flow)));
             menu.Items.Add(CreateWorkflowMenuItem("置底", () => WorkflowBoardViewModel.MoveBottom(flow)));
             menu.Items.Add(CreateWorkflowSeparator());
-            menu.Items.Add(CreateWorkflowMenuItem("删除流程", () => DeleteWorkflow(flow)));
+            menu.Items.Add(CreateWorkflowMenuItem("删除流程", () => _ = _viewModel.DeleteWorkflowAsync(flow)));
             menu.IsOpen = true;
             e.Handled = true;
         }
@@ -1200,19 +937,6 @@ namespace YFrame
                 item.Style = itemStyle;
             item.Click += (_, _) => action();
             return item;
-        }
-
-        /// <summary>确认并删除工作流。</summary>
-        private void DeleteWorkflow(WorkflowDefinition flow)
-        {
-            var dialog = new View.WorkflowConfirmWindow(
-                $"确定删除流程“{flow.Name}”吗？该操作不可恢复。")
-            {
-                Owner = this
-            };
-
-            if (dialog.ShowDialog() == true && dialog.Confirmed)
-                WorkflowBoardViewModel?.DeleteWorkflow(flow);
         }
 
         /// <summary>创建流程菜单分隔线，使用专用 MenuItem 模板保证铺满菜单宽度。</summary>
@@ -1262,16 +986,10 @@ namespace YFrame
         private void WorkflowDelete_Click(object sender, RoutedEventArgs e)
         {
             WorkflowDefinition? flow = GetWorkflowFromMenu(sender);
-            if (flow == null || WorkflowBoardViewModel == null)
+            if (flow is null)
                 return;
 
-            MessageBoxResult result = MessageBox.Show(
-                $"确定删除流程“{flow.Name}”吗？",
-                "删除流程",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (result == MessageBoxResult.Yes)
-                WorkflowBoardViewModel.DeleteWorkflow(flow);
+            _ = _viewModel.DeleteWorkflowAsync(flow);
         }
 
         /// <summary>执行流程排序操作并保持选中。</summary>

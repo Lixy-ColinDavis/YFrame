@@ -14,11 +14,15 @@ using YF_Manager;
 using YFrame.Service;
 using YFrame.Service.Abstractions;
 using YFrame.Service.Auth;
+using YFrame.Service.Hardware;
 using YFrame.Service.Security;
 using YFrame.Service.Telemetry;
+using YFrame.Service.Workflow;
 using YFrame.View;
 using YFrame.View.PluginHost;
 using YFrame.View.Toolbox;
+using YFrame.ViewModel;
+using YFrame.ViewModel.Toolbox;
 
 namespace YFrame
 {
@@ -91,17 +95,7 @@ namespace YFrame
             // 恢复上次选择的主题（在创建主窗口前应用，避免启动时闪回默认主题）
             ApplySavedTheme();
 
-            // 更新检查必须先于主窗口创建；失败或用户选择不更新时继续正常启动
-            bool continueStartup = await CheckForUpdatesAsync();
-            if (!continueStartup)
-            {
-                Shutdown();
-                return;
-            }
-
-            // 默认离线启动：直接进入主窗口，不强制登录。
-            // 本地若保存了 Token，启动后在后台静默校验并更新登录状态；失败时保持离线。
-            // 构建 DI 容器
+            // 构建 DI 容器，启动更新检查、自动登录等业务服务都由容器提供。
             var services = new ServiceCollection();
             ConfigureServices(services);
             ServiceProvider provider = services.BuildServiceProvider();
@@ -110,74 +104,25 @@ namespace YFrame
             // 兼容旧插件：保留全局 Provider，但宿主内部不再使用
             // YF_Di.Provider = provider;
 
-            // 从 DI 容器获取主窗口（ViewModel 通过属性注入已完成初始化）
+            // 更新检查必须先于主窗口创建；失败或用户选择不更新时继续正常启动
+            bool continueStartup = await provider
+                .GetRequiredService<IStartupUpdateService>()
+                .CheckForUpdatesAsync();
+            if (!continueStartup)
+            {
+                Shutdown();
+                return;
+            }
+
+            // 默认离线启动：直接进入主窗口，不强制登录。
+            // 本地若保存了 Token，启动后在后台静默校验并更新登录状态；失败时保持离线。
+            // 从 DI 容器获取主窗口（ViewModel 通过构造函数注入完成初始化）
             var mainWindow = provider.GetRequiredService<MainWindow>();
             ShutdownMode = ShutdownMode.OnLastWindowClose;
             mainWindow.Show();
 
             // 不阻塞启动：自动登录失败不弹窗，应用保持离线可用。
-            _ = TryAutoLoginAsync(mainWindow);
-        }
-
-        /// <summary>
-        /// 启动后静默尝试自动登录：读取本地保存的 Token，调用 YServer 校验并更新主窗口登录状态。
-        /// 网络异常或服务不可用时保持离线，不清除本地 Token，也不弹出登录窗口。
-        /// </summary>
-        /// <param name="mainWindow">已经显示的主窗口，用于刷新右上角登录入口。</param>
-        private static async Task TryAutoLoginAsync(MainWindow mainWindow)
-        {
-            StoredAuthToken stored = AuthTokenStore.Load();
-            if (string.IsNullOrWhiteSpace(stored.Token) || AuthSession.Current is not null)
-                return;
-
-            // 本地记录的过期时间已过：清理本地缓存，保持离线。
-            if (stored.ExpiresAt is DateTimeOffset expiresAt && expiresAt <= DateTimeOffset.UtcNow)
-            {
-                AuthTokenStore.Clear();
-                return;
-            }
-
-            try
-            {
-                AuthSession? session = await AuthApiService.ValidateTokenAsync(stored.Token);
-
-                // 等待期间用户可能已经手动登录，或者已经退出登录；不能用旧 Token 覆盖当前状态。
-                if (AuthSession.Current is not null)
-                    return;
-
-                StoredAuthToken latestStored = AuthTokenStore.Load();
-                if (!string.Equals(latestStored.Token, stored.Token, StringComparison.Ordinal))
-                    return;
-
-                if (session is null)
-                {
-                    // 服务端明确判定 Token 无效或过期，清理本地缓存。
-                    AuthTokenStore.Clear();
-                    return;
-                }
-
-                AuthTokenStore.Save(new StoredAuthToken
-                {
-                    Token = session.Token,
-                    Username = session.Username,
-                    ExpiresAt = session.ExpiresAt
-                });
-                AuthSession.Current = session;
-
-                // 窗口已关闭时不再更新界面，应用本身即将退出。
-                if (!mainWindow.IsLoaded)
-                    return;
-
-                mainWindow.ApplyAuthSession(session);
-
-                // 自动登录只同步云端工作流；device.last_user_id 只在检测硬件时写入。
-                await mainWindow.SyncWorkflowFromServerAsync(session);
-            }
-            catch (Exception ex)
-            {
-                // 网络异常时保留 Token，下一次启动继续尝试；当前保持离线可用。
-                YF_Manager_Main.logger?.ErrorInfo("AutoLogin", ex.Message);
-            }
+            _ = provider.GetRequiredService<MainWindowViewModel>().TryAutoLoginAsync();
         }
 
         /// <summary>是否成功持有单实例互斥锁。</summary>
@@ -336,46 +281,6 @@ namespace YFrame
         }
 
         /// <summary>
-        /// 检查远端版本并按规则提示更新。
-        /// </summary>
-        /// <returns>true 表示继续启动主窗口；false 表示已经启动更新程序并应关闭自身</returns>
-        private static async Task<bool> CheckForUpdatesAsync()
-        {
-            try
-            {
-                string localVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
-                var update = await UpdateService.CheckAsync(localVersion);
-                if (update == null || !update.ShouldPrompt)
-                    return true;
-
-                var prompt = new UpdatePromptWindow(localVersion, update.CurrentVersion);
-                bool accepted = prompt.ShowDialog() == true && prompt.UpdateAccepted;
-                if (accepted)
-                {
-                    if (UpdateService.TryStartUpdater(out string error))
-                        return false;
-
-                    MessageBox.Show(
-                        $"无法启动更新程序：\n{error}",
-                        "YFrame 更新",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    return true;
-                }
-
-                // 用户选择“不更新”：记录远端版本和三天截止时间
-                UpdateService.SaveSkip(update.CurrentVersion);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                // 更新流程异常不能阻断主程序启动
-                YF_Manager_Main.logger.ErrorInfo("CheckForUpdatesAsync", ex.Message);
-                return true;
-            }
-        }
-
-        /// <summary>
         /// 支持的主题名（与 Common/Themes 下的资源文件名一致）
         /// </summary>
         private static readonly string[] SupportedThemes =
@@ -477,16 +382,52 @@ namespace YFrame
                 new ProxyGenerator().CreateClassProxy<TrayIconService>(new LogInterceptor())
             );
 
+            // 服务接口与可注入适配器
+            services.AddSingleton<IAuthApiService, AuthApiServiceAdapter>();
+            services.AddSingleton<IAuthTokenStore, DpapiAuthTokenStore>();
+            services.AddSingleton<IAuthSessionService, AuthSessionService>();
+            services.AddSingleton<IWorkflowApiService, WorkflowApiServiceAdapter>();
+            services.AddSingleton<IUpdateService, UpdateServiceAdapter>();
+            services.AddSingleton<IHardwareInfoService, HardwareInfoServiceAdapter>();
+            services.AddSingleton<IHardwareReportService, HardwareReportServiceAdapter>();
+            services.AddSingleton<IResourceService, WpfResourceService>();
+            services.AddSingleton<IClipboardService, WpfClipboardService>();
+            services.AddSingleton<IFileDialogService, WpfFileDialogService>();
+            services.AddSingleton<IFileSystemService, SystemFileSystemService>();
+            services.AddSingleton<IApplicationLifetime, WpfApplicationLifetime>();
+            services.AddSingleton<IGlobalKeyboardHookService, WpfGlobalKeyboardHookService>();
+            services.AddSingleton<IInputSimulatorService, WpfInputSimulatorService>();
+            services.AddSingleton<IStartupUpdateService, StartupUpdateService>();
+
             // WPF 工具箱视图工厂：只有 View 层使用；ViewModel 只依赖 IToolboxCatalog
-            services.AddSingleton<WpfToolboxViewFactory>();
+            services.AddSingleton(sp => new WpfToolboxViewFactory(sp));
             services.AddSingleton<IToolboxCatalog>(
                 sp => sp.GetRequiredService<WpfToolboxViewFactory>());
 
             // UI 服务：隔离 Application.Current、Window 和 MessageBox，便于 ViewModel 测试
             services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();
-            services.AddSingleton<IWindowService>(sp => new WpfWindowService(
-                sp.GetRequiredService<PluginManagerService>()));
+            services.AddSingleton<IWindowService>(sp => new WpfWindowService(sp));
             services.AddSingleton<IDialogService, WpfDialogService>();
+
+            // 登录、更新、工具箱和插件管理器 ViewModel
+            services.AddTransient<LoginViewModel>();
+            services.AddTransient<CheckUpdateViewModel>();
+            services.AddTransient<RegexTesterToolViewModel>();
+            services.AddTransient<ColorPickerToolViewModel>();
+            services.AddTransient<Md5CompareToolViewModel>();
+            services.AddTransient<HardwareInfoToolViewModel>();
+            services.AddTransient<BlockProgrammingViewModel>();
+            services.AddTransient<KeyboardMacroToolViewModel>();
+            services.AddTransient(sp => new ProxyGenerator().CreateClassProxy<PluginManagerViewModel>(
+                new ProxyGenerationOptions(),
+                new object[]
+                {
+                    sp.GetRequiredService<PluginManagerService>(),
+                    sp.GetRequiredService<IResourceService>(),
+                    sp.GetRequiredService<IUiDispatcher>(),
+                    sp.GetRequiredService<IDialogService>()
+                },
+                new LogInterceptor()));
 
             // ===== MainWindowViewModel：构造函数注入 + AOP 代理 =====
             services.AddSingleton(sp =>
@@ -505,7 +446,13 @@ namespace YFrame
                         sp.GetRequiredService<YF_FileHelper>(),
                         sp.GetRequiredService<IToolboxCatalog>(),
                         sp.GetRequiredService<IUiDispatcher>(),
-                        sp.GetRequiredService<IWindowService>()
+                        sp.GetRequiredService<IWindowService>(),
+                        sp.GetRequiredService<IAuthApiService>(),
+                        sp.GetRequiredService<IWorkflowApiService>(),
+                        sp.GetRequiredService<IAuthTokenStore>(),
+                        sp.GetRequiredService<IAuthSessionService>(),
+                        sp.GetRequiredService<IDialogService>(),
+                        sp.GetRequiredService<IResourceService>()
                     },
                     new LogInterceptor());
             });

@@ -1,11 +1,10 @@
 using System;
-using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using Microsoft.Win32;
 using YF_Manager;
+using YFrame.Service.Abstractions;
 
 namespace YFrame.ViewModel.Toolbox
 {
@@ -16,12 +15,17 @@ namespace YFrame.ViewModel.Toolbox
     /// </summary>
     public class Md5CompareToolViewModel : ViewModelBase
     {
+        private readonly IResourceService _resource;
+        private readonly IFileDialogService _fileDialog;
+        private readonly IClipboardService _clipboard;
+        private readonly IFileSystemService _fileSystem;
+
         /// <summary>
         /// 从当前语言资源字典获取字符串
         /// </summary>
         /// <param name="key">资源键</param>
         /// <returns>本地化字符串</returns>
-        private static string R(string key) => Application.Current?.TryFindResource(key) as string ?? key;
+        private string R(string key) => _resource.GetString(key);
 
         /// <summary>
         /// 带格式参数的语言资源字符串
@@ -29,8 +33,7 @@ namespace YFrame.ViewModel.Toolbox
         /// <param name="key">资源键</param>
         /// <param name="args">格式化参数</param>
         /// <returns>本地化并格式化后的字符串</returns>
-        private static string RF(string key, params object[] args)
-            => string.Format(Application.Current?.TryFindResource(key) as string ?? key, args);
+        private string RF(string key, params object[] args) => _resource.Format(key, args);
 
         private string _fileAPath = string.Empty;
 
@@ -181,8 +184,22 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         public ICommand ClearCommand { get; }
 
-        public Md5CompareToolViewModel()
+        /// <summary>创建 MD5 校验工具 ViewModel。</summary>
+        /// <param name="resource">本地化资源服务。</param>
+        /// <param name="fileDialog">文件选择服务。</param>
+        /// <param name="clipboard">剪贴板服务。</param>
+        /// <param name="fileSystem">文件系统服务。</param>
+        public Md5CompareToolViewModel(
+            IResourceService resource,
+            IFileDialogService fileDialog,
+            IClipboardService clipboard,
+            IFileSystemService fileSystem)
         {
+            _resource = resource ?? throw new ArgumentNullException(nameof(resource));
+            _fileDialog = fileDialog ?? throw new ArgumentNullException(nameof(fileDialog));
+            _clipboard = clipboard ?? throw new ArgumentNullException(nameof(clipboard));
+            _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
+
             SelectFileACommand = new YF_RelayCommand(() => SelectFile(isA: true), () => !IsComputing);
             SelectFileBCommand = new YF_RelayCommand(() => SelectFile(isA: false), () => !IsComputing);
             ComputeCommand = new YF_RelayCommand(() => _ = ComputeAsync(), () => !IsComputing);
@@ -198,29 +215,26 @@ namespace YFrame.ViewModel.Toolbox
         /// <param name="isA">true 选择文件 A，false 选择文件 B</param>
         private void SelectFile(bool isA)
         {
-            var dialog = new OpenFileDialog
+            string title = isA ? "选择第一个文件" : "选择第二个文件";
+            string? path = _fileDialog.ShowOpenFile(title, "所有文件 (*.*)|*.*");
+            if (path is null)
+                return;
+
+            if (isA)
             {
-                Title = isA ? "选择第一个文件" : "选择第二个文件",
-                Filter = "所有文件 (*.*)|*.*",
-                CheckFileExists = true
-            };
-            if (dialog.ShowDialog() == true)
-            {
-                if (isA)
-                {
-                    FileAPath = dialog.FileName;
-                    FileAInfo = GetFileInfoText(dialog.FileName);
-                    FileAHash = string.Empty;
-                }
-                else
-                {
-                    FileBPath = dialog.FileName;
-                    FileBInfo = GetFileInfoText(dialog.FileName);
-                    FileBHash = string.Empty;
-                }
-                ResultText = R("key_Toolbox_Md5Ready");
-                ResultBrush = Brushes.Gray;
+                FileAPath = path;
+                FileAInfo = GetFileInfoText(path);
+                FileAHash = string.Empty;
             }
+            else
+            {
+                FileBPath = path;
+                FileBInfo = GetFileInfoText(path);
+                FileBHash = string.Empty;
+            }
+
+            ResultText = R("key_Toolbox_Md5Ready");
+            ResultBrush = Brushes.Gray;
         }
 
         /// <summary>
@@ -230,7 +244,7 @@ namespace YFrame.ViewModel.Toolbox
         /// <param name="isA">true 赋值给文件 A，false 赋值给文件 B</param>
         public void SetFile(string path, bool isA)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            if (string.IsNullOrEmpty(path) || !_fileSystem.Exists(path)) return;
             if (isA)
             {
                 FileAPath = path;
@@ -253,14 +267,14 @@ namespace YFrame.ViewModel.Toolbox
         private async Task ComputeAsync()
         {
             // 校验文件 A 必须存在
-            if (string.IsNullOrEmpty(FileAPath) || !File.Exists(FileAPath))
+            if (string.IsNullOrEmpty(FileAPath) || !_fileSystem.Exists(FileAPath))
             {
                 ResultText = R("key_Toolbox_Md5NeedFileA");
                 ResultBrush = Brushes.Red;
                 return;
             }
 
-            bool hasFileB = !string.IsNullOrEmpty(FileBPath) && File.Exists(FileBPath);
+            bool hasFileB = !string.IsNullOrEmpty(FileBPath) && _fileSystem.Exists(FileBPath);
 
             IsComputing = true;
             Progress = 0;
@@ -326,17 +340,12 @@ namespace YFrame.ViewModel.Toolbox
         /// </summary>
         /// <param name="filePath">文件路径</param>
         /// <returns>如 "1.5 MB | 2026-08-26 10:30"</returns>
-        private static string GetFileInfoText(string filePath)
+        private string GetFileInfoText(string filePath)
         {
-            try
-            {
-                var fi = new FileInfo(filePath);
-                return $"{FormatSize(fi.Length)} | {fi.LastWriteTime:yyyy-MM-dd HH:mm}";
-            }
-            catch
-            {
-                return string.Empty;
-            }
+            FileSystemFileInfo? info = _fileSystem.GetFileInfo(filePath);
+            return info is null
+                ? string.Empty
+                : $"{FormatSize(info.Length)} | {info.LastWriteTime:yyyy-MM-dd HH:mm}";
         }
 
         /// <summary>
@@ -356,12 +365,12 @@ namespace YFrame.ViewModel.Toolbox
         /// 将文本写入剪贴板
         /// </summary>
         /// <param name="text">要复制的文本</param>
-        private static void CopyToClipboard(string text)
+        private void CopyToClipboard(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
             try
             {
-                Clipboard.SetText(text);
+                _clipboard.SetText(text);
             }
             catch (Exception ex)
             {

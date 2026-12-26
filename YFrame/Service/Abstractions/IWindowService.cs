@@ -1,4 +1,5 @@
 using System.Windows;
+using YFrame.Service.Auth;
 
 namespace YFrame.Service.Abstractions;
 
@@ -31,6 +32,16 @@ public interface IWindowService
 
     /// <summary>显示检查更新窗口。</summary>
     void ShowCheckUpdateDialog();
+
+    /// <summary>显示登录窗口。</summary>
+    /// <returns>登录成功返回会话；取消或关闭返回 null。</returns>
+    AuthSession? ShowLoginDialog();
+
+    /// <summary>显示启动更新确认窗口。</summary>
+    /// <param name="localVersion">本地版本号。</param>
+    /// <param name="newVersion">远端新版本号。</param>
+    /// <returns>用户接受更新返回 true。</returns>
+    bool ShowUpdatePrompt(string localVersion, string newVersion);
 
     /// <summary>显示插件管理器窗口。</summary>
     void ShowPluginManagerDialog();
